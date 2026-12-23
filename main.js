@@ -2044,18 +2044,17 @@ function loadObjects(file,ins,type){
     var orb = {Parent:1,frame:"Equitorial",a:0,e:0,i:0,L:0,w:0,M0:0,t0:0,P:Infinity}
     var orbR = {da:0,de:0,di:0,dL:0,dw:0,dM:0};
     var tle = file;
-    tle = tle.substring(0,tle.length);
-    var t0 = parseFloat(tle.substring(18,20));
-    t0 = Math.floor(((t0+3)/4)+Math.floor(365*t0))+parseFloat(tle.substring(20,32)) - 1;
+    tle = tle.split("\n");
+    var t0 = parseFloat(tle[0].substring(18,20));
+    t0 = Math.floor(((t0+3)/4)+Math.floor(365*t0))+parseFloat(tle[0].substring(20,32)) - 1;
     t0 = 86400*t0 + 946728000 - 12*3600;
     orb.t0 = t0;
-    console.log(tle.substring(8+71,16+71));
-    orb.i = parseFloat(tle.substring(8+71,16+71));
-    orb.e = parseFloat("0."+tle.substring(27+71,33+71));
-    orb.L = parseFloat(tle.substring(17+71,25+71));
-    orb.w = parseFloat(tle.substring(34+71,42+71));
-    orb.M0 = parseFloat(tle.substring(43+71,51+71));
-    orb.P = 86400/parseFloat(tle.substring(52+71,63+71));
+    orb.i = parseFloat(tle[1].substring(8,16));
+    orb.e = parseFloat("0."+tle[1].substring(27,33));
+    orb.L = parseFloat(tle[1].substring(17,25));
+    orb.w = parseFloat(tle[1].substring(34,42));
+    orb.M0 = parseFloat(tle[1].substring(43,51));
+    orb.P = 86400/parseFloat(tle[1].substring(52,63));
     orb.a = Math.pow(objectGMass[orb.Parent]*Math.pow(orb.P/(2*Math.PI),2),1/3);
     orbR.dL = 180/Math.PI*(-1.5*(Math.pow(objectRadii[orb.Parent],2)/Math.pow(orb.a*(1-orb.e*orb.e),2))*(1.08262668e-3*Math.sqrt(objectGMass[orb.Parent]/Math.pow(orb.a,3)))*cos(orb.i));
     orb.P = 360/(360/orb.P-orbR.dL);
