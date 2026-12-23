@@ -26,6 +26,7 @@ var bodyAxis = [];
 var objectTypes = [];
 var rotP = [];
 var rotL0 = [];
+var ringList = [];
 
 var maxT = 253402300800;
 var minT = -156806496560;
@@ -840,17 +841,22 @@ function UpdateScene(){
     //appendSurface(5,1,"#ffdf75",0);
     
     //Jupiter
+    i = 0
+    while(i<ringList.length){
+        addRings(ringList[i][0],ringList[i][1],ringList[i][2],ringList[i][3],0);
+        i += 1;
+    }
     appendSurface(6,1,"#ffdf75",0);
     appendSurface(6,2,"#ff0000",0);
-    addRings(6,1.225e8,1.29e8,"#cfcfcf04",0);
+    //addRings(6,1.225e8,1.29e8,"#cfcfcf04",0);
     //Saturn
     appendSurface(7,1,"#c0c090",0);
-    addRings(7,9.2000e7,1.36000e8,"#ffdf75",0);
+    //addRings(7,9.2000e7,1.36000e8,"#ffdf75",0);
     //Uranus
-    addRings(8,5.1149e7,5.2149e7,"#cfcfcf86",0);
+    //addRings(8,5.1149e7,5.2149e7,"#cfcfcf86",0);
     //Neptune
     appendSurface(9,2,"#8ea7dd",0);
-    addRings(9,5.3200e7,5.7200e7,"#cfcfcf49",0);
+    //addRings(9,5.3200e7,5.7200e7,"#cfcfcf49",0);
 }
 
 MainCanvas.onmousemove = function(e){mouse.x = e.clientX, mouse.y = e.clientY};
@@ -1981,6 +1987,9 @@ function loadObjects(file,ins,type){
                addObjectOrbitRate(orbR.da,orbR.de,orbR.di,orbR.dL,orbR.dw,orbR.dM);
             }else{
                 orbitalRates.push({da:0,de:0,di:0,dL:0,dw:0});
+            }
+            if(typeof obj.Rings != 'undefined'){
+                ringList.push([objectNames.length-1,obj.Rings.inner,obj.Rings.outer,obj.Rings.color]);
             }
             if(typeof obj.Rotation != 'undefined' && typeof tle == 'undefined'){
                 var rot = obj.Rotation;

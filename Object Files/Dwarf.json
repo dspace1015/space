@@ -210,6 +210,11 @@
         "AxisDE": 90,
         "Period": 14095.44,
         "Long0": 0
+    },
+    "Rings":{
+        "inner": 1e6,
+        "outer": 1.5e6,
+        "color":"#ffffff"
     }
 },
 "Makemake":{
