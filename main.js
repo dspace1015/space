@@ -1,3 +1,18 @@
+//Files to try is the order in which files are loaded.
+//the format is as follows:
+// ["the file to load","The file its waiting to finish before it can start"]
+// This forces the files to load in a certain order.
+// If you remix this project and add your own files DO NOT put and object in orbit around a planet in a file that loads after. It must be from one already loaded or in the same file.
+var files2Try = [
+    ["City.json",""],
+    ["Object Files/Planets.json",""],
+    ["Object Files/MajorMoons.json","Object Files/Planets.json"],
+    ["Object Files/Dwarf.json","Object Files/MajorMoons.json"],
+    ["Object Files/Craft.json","Object Files/Dwarf.json"],
+    ["Object Files/Stars.json","Object Files/Craft.json"],
+    //["Vehicles.json","Craft.json"]
+]
+
 var orbitalParams = [];
 var orbitalRates = [];
 var objectPos = []
@@ -5,12 +20,12 @@ var objectNames = [];
 var objectRadii = [];
 var objectColor = [];
 var objectGMass = [];
+var objectFlattening = [];
 var objectDesc = [];
 var bodyAxis = [];
 var objectTypes = [];
 var rotP = [];
 var rotL0 = [];
-
 
 var maxT = 253402300800;
 var minT = -156806496560;
@@ -46,20 +61,6 @@ var infoScroll = 0;
 var halt = false;
 var typingInSearch = false;
 var typeInput = "";
-
-//Files to try is the order in which files are loaded.
-//the format is as follows:
-// ["the file to load","The file its waiting to finish before it can start"]
-// This forces the files to load in a certain order.
-// If you remix this project and add your own files DO NOT put and object in orbit around a planet in a file that loads after. It must be from one already loaded or in the same file.
-var files2Try = [
-    ["Objects.json",""],
-    ["MajorMoons.json","Objects.json"],
-    ["Dwarf.json","MajorMoons.json"],
-    ["Craft.json","Dwarf.json"],
-    ["Stars.json","Craft.json"],
-    ["City.json",""]
-]
 
 var cityNames = []
 var cityStates = [];
@@ -313,7 +314,8 @@ function orbit2xyz(a,e,i,L,w,v,vP,frame){
     return v;
 }
 function latLong2xyz(id,long,lat){
-    var v = [objectRadii[id]*cos(long)*cos(lat),objectRadii[id]*sin(long)*cos(lat),objectRadii[id]*sin(lat)];
+    var N = (Math.pow(objectRadii[id],2))/Math.sqrt(Math.pow(objectRadii[id]*cos(lat),2)+Math.pow(objectRadii[id]*(1-objectFlattening[id])*sin(lat),2))
+    var v = [N*cos(long)*cos(lat),N*sin(long)*cos(lat),(N*Math.pow(1-objectFlattening[id],2))*sin(lat)];
     v = Mvec(v,RotM("z",rotL0[id] + 360*(T-946728000)/(rotP[id])));
     v = Mvec(v,bodyAxis[id]);
     v = addvec(v,objectPos[id]);
@@ -501,13 +503,8 @@ function drawImg(Img,x,y,scale){
     screen.setTransform(scale,0,0,scale,screen.canvas.width/2,screen.canvas.height/2);
     screen.drawImage(Img,x/scale,y/scale);
 }
-function drawOrbit(a,e,i,L,w,vP,frame,steps,width,col){
+function drawOrbit(a,e,i,L,w,vP,frame,steps,width,col,draw){
     var ang = 0;
-    if(a<5*objectRadii[currentBody]){
-        var draw = true;
-    }else{
-        var draw = false;
-    }
     while(ang<360){
         var p1 = orbit2xyz(a,e,i,L,w,ang,vP,frame);
         var p2 = orbit2xyz(a,e,i,L,w,ang+360/steps,vP,frame);
@@ -554,6 +551,12 @@ function appendDot(p1,r1,col,priority){
     if (p1.length ==3){
         vert.push(p1);
         draw.push(["d",vert.length-1,r1,0,col,priority]);
+    };
+}
+function appendOblate(p1,BodyM,col,priority){
+    if (p1.length ==3){
+        vert.push(p1);
+        draw.push(["os",vert.length-1,BodyM,0,col,priority]);
     };
 }
 function appendText(p1,size,col,priority,text){
@@ -606,6 +609,8 @@ function getDrawDist(){
             d = depth3d(vert[draw[i][1]]);
         }else if (type =="d"){
             d = Math.sqrt(Math.pow(depth3d(vert[draw[i][1]]),2)-Math.pow(draw[i][2],2));
+        }else if(type == "os"){
+            d = Math.sqrt(Math.pow(depth3d(vert[draw[i][1]]),2)-Math.pow(draw[i][2][8],2));
         }else if (type =="l"){
             d = (depth3d(vert[draw[i][1]]) + depth3d(vert[draw[i][2]]))/2;
         }else if (type =="t"){
@@ -725,12 +730,13 @@ function coastline(data,body,res){
 
 
 
-function addObject(name,R,color,Mass,type){
+function addObject(name,R,color,Mass,type,flat){
     objectNames.push(name);
     objectRadii.push(R);
     objectColor.push(color);
     objectGMass.push(Mass);
     objectTypes.push(type);
+    objectFlattening.push(flat);
 }
 function updateObjectId(id){
     var orb2 = getOrbitNow(id,T);
@@ -762,7 +768,7 @@ function getOrbitNow(id,T){
 function UpdateBodies(){
     var i = 0;
     while(i<objectNames.length){
-        if(orbitalParams[i].Parent != -1 && Math.abs(depth3d(objectPos[i]))){
+        if(orbitalParams[i].Parent != -1){
             updateObjectId(i);
         }
         i += 1;
@@ -778,7 +784,8 @@ function UpdateScene(){
     var i = 0;
     while(i<objectNames.length){
         if((Math.abs(depth3d(objectPos[i])/objectRadii[i])) < 1e7){
-            appendDot(objectPos[i],objectRadii[i],objectColor[i],0);
+            
+            appendOblate(objectPos[i],MtimesM([objectRadii[i],0,0,0,objectRadii[i],0,0,0,objectRadii[i]*(1-objectFlattening[i])],bodyAxis[i]),objectColor[i],0);
             appendDot(objectPos[i],-1,objectColor[i],0);
         }else{
             setColor(objectColor[i]);
@@ -810,13 +817,19 @@ function UpdateScene(){
             }else if((0.1<camD/orb.a && camD/orb.a<50)||(currentBody == -1 && (r>100 && r<screen.canvas.width*50))){
                 var parentpos = objectPos[orb.Parent];
                 var distance = Math.sqrt(Math.pow(objectPos[i][0]-camV[0],2)+Math.pow(objectPos[i][1]-camV[1],2)+Math.pow(objectPos[i][2]-camV[2],2));
-                drawOrbit(orb.a,orb.e,orb.i,orb.L,orb.w,parentpos,orb.frame,60,1,objectColor[i]);
+                if(orb.a/objectRadii[orb.Parent]<2 && Math.abs(depth3d(objectPos[orb.Parent])<25*orb.a)){
+                    var Draworb = true;
+                }else{
+                    var Draworb = false;
+                }
+                drawOrbit(orb.a,orb.e,orb.i,orb.L,orb.w,parentpos,orb.frame,60,1,objectColor[i],Draworb);
             }
             i += 1;
         }
     }
     //Earth
     appendSurface(1,0,"#004386",0);
+    appendSurface(2,3,"#000000",0);
     if(homeid != -1){
         var pos = latLong2xyz(1,cityLong[homeid],cityLat[homeid]);
         if(depth3d(pos)/objectRadii[1]<20){
@@ -936,6 +949,67 @@ function UpdateCamera(){
     //update camera
     var x = screen.canvas.width;
     var y = screen.canvas.height;
+    if(pressedKeys[83]){
+        camD *= Math.exp(3*dt);
+    }
+    if(pressedKeys[87]){
+        camD *= Math.exp(-3*dt);
+    }
+    if(camP>90){
+        camP = 90;
+    }
+    if(camP<-90){
+        camP = -90;
+    }
+    if(currentBody != -1){
+        if(camFrame == 0){
+         camM = [1,0,0,0,1,0,0,0,1];
+        }else if(camFrame ==1){
+            camM = Minv(bodyAxis[currentBody]);
+        }else if(camFrame ==2){
+            var M = RotM("z",rotL0[currentBody] + 360*(T-946728000)/(rotP[currentBody]));
+            M = MtimesM(M,bodyAxis[currentBody]);
+            camM = Minv(M);
+        }
+    }
+    if(currentBody == -1){
+        camFrame = 0;
+        camM = latLong2frame(1,long,lat);
+        camM = [camM[0],camM[3],camM[6],camM[1],camM[4],camM[7],camM[2],camM[5],camM[8]];
+        camV = latLong2xyz(1,long,lat);
+    }else{
+        camV = objectPos[currentBody];
+        camFOV = defaultFOV;
+    }
+    
+    camM = MtimesM(camM,RotM("z",camY));
+    camM = MtimesM(camM,RotM("y",camP)); 
+
+    if(currentBody != -1){
+        camV = addvec(camV,[-camD*camM[0],-camD*camM[3],-camD*camM[6]]);
+    }
+    
+    if(tracking && selectedBody != -1){
+        camM = MtimesM(camM,RotM("y",-camP)); 
+        camM = MtimesM(camM,RotM("z",-camY));
+        var v1 = subvec(objectPos[selectedBody],camV);
+        v1 = normalize(v1);
+        var v3 = [camM[2],camM[5],camM[8]];
+        var v2 = cross(v3,v1);
+        v3 = cross(v1,v2);
+        v3 = normalize(v3);
+        v2 = normalize(v2);
+        camM = [v1[0],v2[0],v3[0],v1[1],v2[1],v3[1],v1[2],v2[2],v3[2]];
+    }
+    if(pressedKeys[85]){
+        var v1 = [camM[0],camM[3],camM[6]];
+        var v3 = Mvec([0,0,1],RotM("x",-23.43928*0));
+        var v2 = cross(v3,v1);
+        v2 = normalize(v2);
+        v3 = cross(v1,v2);
+        v3 = normalize(v3);
+        camM = [v1[0],v2[0],v3[0],v1[1],v2[1],v3[1],v1[2],v2[2],v3[2]];
+    }
     if(!(-360*1.5*UIscale-5+x<mouse.x && mouse.x<x && mouse.y<-50*UIscale-5+y && mouse.y>-50*UIscale-5+y - 180*1.5*UIscale && Menu)){
     
     if(!mouseOld.d && mouse.d){
@@ -1101,58 +1175,7 @@ function UpdateCamera(){
         T = minT;
         TimeSpeed = -1;
     }
-    if(pressedKeys[83]){
-        camD *= Math.exp(3*dt);
-    }
-    if(pressedKeys[87]){
-        camD *= Math.exp(-3*dt);
-    }
-    if(camP>90){
-        camP = 90;
-    }
-    if(camP<-90){
-        camP = -90;
-    }
-    if(currentBody != -1){
-        if(camFrame == 0){
-         camM = [1,0,0,0,1,0,0,0,1];
-        }else if(camFrame ==1){
-            camM = Minv(bodyAxis[currentBody]);
-        }else if(camFrame ==2){
-            var M = RotM("z",rotL0[currentBody] + 360*(T-946728000)/(rotP[currentBody]));
-            M = MtimesM(M,bodyAxis[currentBody]);
-            camM = Minv(M);
-        }
-    }
-    if(currentBody == -1){
-        camFrame = 0;
-        camM = latLong2frame(1,long,lat);
-        camM = [camM[0],camM[3],camM[6],camM[1],camM[4],camM[7],camM[2],camM[5],camM[8]];
-        camV = latLong2xyz(1,long,lat);
-    }else{
-        camV = objectPos[currentBody];
-        camFOV = defaultFOV;
-    }
     
-    camM = MtimesM(camM,RotM("z",camY));
-    camM = MtimesM(camM,RotM("y",camP)); 
-
-    if(currentBody != -1){
-        camV = addvec(camV,[-camD*camM[0],-camD*camM[3],-camD*camM[6]]);
-    }
-
-    if(tracking){
-        camM = MtimesM(camM,RotM("y",-camP)); 
-        camM = MtimesM(camM,RotM("z",-camY));
-        var v1 = subvec(objectPos[selectedBody],camV);
-        v1 = normalize(v1);
-        var v3 = [camM[2],camM[5],camM[8]];
-        var v2 = cross(v3,v1);
-        v3 = cross(v1,v2);
-        v3 = normalize(v3);
-        v2 = normalize(v2);
-        camM = [v1[0],v2[0],v3[0],v1[1],v2[1],v3[1],v1[2],v2[2],v3[2]];
-    }
     //update old mouse values to compare for next frame:
     mouseOld.x = mouse.x;
     mouseOld.y = mouse.y;
@@ -1204,6 +1227,14 @@ function Render(){
                 drawsphere3d(vert[draw[i][1]],draw[i][2],[1,0,0,0,1,0,0,0,1]);
             }else{
                 drawdot3d(vert[draw[i][1]],draw[i][2]);
+            }
+        }else if(type == "os"){
+            setColor(draw[i][4]);
+            var dist = depth3d(vert[draw[i][1]]);
+            if((Math.abs(dist)/(draw[i][2][0])<250) && draw[i][2][0]>0){
+                drawsphere3d(vert[draw[i][1]],1,draw[i][2]);
+            }else{
+                drawdot3d(vert[draw[i][1]],mag([draw[i][2][0],draw[i][2][1],draw[i][2][2]]));
             }
         }else if(type == "l"){
             setColor(draw[i][4]);
@@ -1444,7 +1475,20 @@ function RenderUI(){
                 text.push([18,disp[i2]]);
                 i2 += 1;
             }
-        }       
+        }
+        text.push([18,""]);
+        text.push([24,"Sky position"]);
+        text.push([12,"(In relation to camera position)"]);
+
+        var pos = addvec(objectPos[i],[-camV[0],-camV[1],-camV[2]]);
+        pos = Mvec(pos,RotM("x",23.43928));
+        var RA = mod(atan2(pos[0],pos[1]),360);
+        var DE = atan2(Math.sqrt(Math.pow(pos[0],2)+Math.pow(pos[1],2)),pos[2]);
+        text.push([18,"RA: "+String(Math.floor(RA))+"° "+String(mod(Math.floor(RA*60),60))+"m "+String(mod((RA*3600),60)+"s")]);
+        
+        text.push([18,"RA: "+String(Math.sign(DE)*Math.floor(Math.abs(DE)))+"° "+String(mod(Math.floor(Math.abs(DE)*60),60))+"m "+String(mod((Math.abs(DE)*3600),60)+"s")]);
+        //text.push([18,"X:"+String(pos[0])+", Y:"+String(pos[1])+", Z:"+String(pos[2])]);
+
 
 
         
@@ -1563,7 +1607,7 @@ function RenderUI(){
     drawText("FPS:"+String(Math.round(1/dt)),[-screen.canvas.width/2+5,-screen.canvas.height/2+100],"left",String(Math.round(12*UIscale))+"px courier");
 }
 function mainLoop(){
-    if(!filesLoaded.includes("Objects.json")){
+    if(!filesLoaded.includes("Object Files/Planets.json")){
         mainCanvas.width = 5;
         mainCanvas.height = 5;
         fillScreen("#ffffff");
@@ -1584,12 +1628,17 @@ function mainLoop(){
         dt = 0;
     }
     T += TimeSpeed*dt;
+    
     if(!halt){
         requestAnimationFrame(mainLoop);
     }else{
         Init();
     }
+    
     resizeWindow();
+    if(currentBody == -1 && pressedKeys[27]){
+        currentBody = 1;
+    }
     UpdateBodies();
     UpdateCamera();
     resizeWindow();
@@ -1606,10 +1655,67 @@ function mainLoop(){
     }
 }
 
-async function GetFileJson(filePath){
+async function GetFileJson(filePath,ins){
     const response = await fetch(filePath);
     if(!response.ok){
         console.error("response was not doing ok");
+        var stat = response.status
+        if(stat == 100){
+            stat = "continue";
+        }else if(stat == 102){
+            stat = "Processing";
+        }else if(stat == 103){
+            stat = "Early Hints";
+        }else if(stat == 200){
+            stat = "ok (This message should not appear)";
+        }else if(stat == 201){
+            stat = "Created";
+        }else if(stat == 202){
+            stat = "Accepted";
+        }else if(stat == 203){
+            stat = "Non-Authoritative Information";
+        }else if(stat == 204){
+            stat = "No Content found";
+        }else if(stat == 205){
+            stat = "Reset Content";
+        }else if(stat == 206){
+            stat = "Partial Content";
+        }else if(stat == 207){
+            stat = "Multi-Status";
+        }else if(stat == 208){
+            stat = "Already Reported";
+        }else if(stat == 209){
+            stat = "IM Used";
+        }else if(stat == 300){
+            stat = "Multiple Choices";
+        }else if(stat == 301){
+            stat = "Moved Permenantly";
+        }else if(stat == 302){
+            stat = "Found";
+        }else if(stat == 303){
+            stat = "See Other";
+        }else if(stat == 304){
+            stat = "Not Modified";
+        }else if(stat == 305){
+            stat = "Use Proxy";
+        }else if(stat == 306){
+            stat = "unused";
+        }else if(stat == 307){
+            stat = "Temporary Redirect";
+        }else if(stat == 308){
+            stat = "Permanent Redirect";
+        }else if(stat == 400){
+            stat = "Bad Request";
+        }else if(stat == 401){
+            stat = "Unauthorized";
+        }else if(stat == 402){
+            stat = "Payment Required";
+        }else if(stat == 403){
+            stat = "Forbidden, \n\nThis is a bug on me the developer because It means you accessed an outside source for the orbits to many times, through my project :( \n\nCome back in two hours?";
+        }else if(stat == 404){
+            stat = "Not Found";
+        }
+        console.error(response.status+" "+String(stat));
         return ;
     }
     try{
@@ -1617,20 +1723,108 @@ async function GetFileJson(filePath){
         if(filePath == "City.json"){
             loadCities(result);
         }else{
-            loadObjects(result);
+            loadObjects(result,ins,"json");
         }
         filesLoaded.push(filePath);
-    }catch{
-        console.error("The File \""+filePath+"\" could not load");
+    }
+    catch{
+        console.error("File \""+filePath+"\" could not load");
     }
 
 }
+async function GetFileText(filePath,ins){
+    const response = await fetch(filePath);
+    if(!response.ok){
+        console.error("response was not doing ok");
+        var stat = response.status
+        if(stat == 100){
+            stat = "continue";
+        }else if(stat == 102){
+            stat = "Processing";
+        }else if(stat == 103){
+            stat = "Early Hints";
+        }else if(stat == 200){
+            stat = "ok (This message should not appear)";
+        }else if(stat == 201){
+            stat = "Created";
+        }else if(stat == 202){
+            stat = "Accepted";
+        }else if(stat == 203){
+            stat = "Non-Authoritative Information";
+        }else if(stat == 204){
+            stat = "No Content found";
+        }else if(stat == 205){
+            stat = "Reset Content";
+        }else if(stat == 206){
+            stat = "Partial Content";
+        }else if(stat == 207){
+            stat = "Multi-Status";
+        }else if(stat == 208){
+            stat = "Already Reported";
+        }else if(stat == 209){
+            stat = "IM Used";
+        }else if(stat == 300){
+            stat = "Multiple Choices";
+        }else if(stat == 301){
+            stat = "Moved Permenantly";
+        }else if(stat == 302){
+            stat = "Found";
+        }else if(stat == 303){
+            stat = "See Other";
+        }else if(stat == 304){
+            stat = "Not Modified";
+        }else if(stat == 305){
+            stat = "Use Proxy";
+        }else if(stat == 306){
+            stat = "unused";
+        }else if(stat == 307){
+            stat = "Temporary Redirect";
+        }else if(stat == 308){
+            stat = "Permanent Redirect";
+        }else if(stat == 400){
+            stat = "Bad Request";
+        }else if(stat == 401){
+            stat = "Unauthorized";
+        }else if(stat == 402){
+            stat = "Payment Required";
+        }else if(stat == 403){
+            stat = "Forbidden, \n\nThis is a bug on me the developer because It means you accessed an outside source for the orbits to many times, through my project :( \n\nCome back in two hours?";
+        }else if(stat == 404){
+            stat = "Not Found";
+        }
+        console.error(response.status+" "+String(stat));
+        return ;
+    }
+    try{
+        const result = await response.text();
+        loadObjects(result,ins,"tle");
+        filesLoaded.push(filePath);
+    }
+    catch{
+        console.error("File \""+filePath+"\" could not load");
+    }
+}
 //Searches the loaded city database with the key parameters, returns the indexes in the database that match.
 function searchCity(subName,subState,subCountry){
+    var name = subName.toLowerCase();
+    var state = subState.toLowerCase();
+    var country = subCountry.toLowerCase();
     var i = 0 
     var idList = [];
     while(i<cityNames.length){
-        if(cityNames[i].includes(subName) && cityStates[i].includes(subState) && cityCountries[i].includes(subCountry)){
+        if(cityNames[i].toLowerCase().includes(name) && cityStates[i].toLowerCase().includes(state) && cityCountries[i].toLowerCase().includes(country)){
+            idList.push(i);
+        }
+        i += 1
+    }
+    return idList;
+}
+function searchObject(subName){
+    var name = subName.toLowerCase();
+    var i = 0 
+    var idList = [];
+    while(i<cityNames.length){
+        if((objectNames[i]).toLowerCase().includes(name)){
             idList.push(i);
         }
         i += 1
@@ -1642,7 +1836,19 @@ async function LoadAll(){
     var i = 0
         while(i<files2Try.length){
             if((filesLoaded.includes(files2Try[i][1]) || files2Try[i][1]=="") && !filesLoaded.includes(files2Try[i][0])){
-                await GetFileJson(files2Try[i][0]);
+                var name = files2Try[i][0];
+                if(name.split(".")[name.split(".").length-1] == "json"){
+                    if(files2Try[i].length<3){
+                        await GetFileJson(files2Try[i][0],-1);
+                    }else{
+                        await GetFileJson(files2Try[i][0],files2Try[i][2]);
+                    }
+                }else if(name.split(".")[name.split(".").length-1] == "tle"){
+                    await GetFileText(files2Try[i][0],files2Try[i][2]);
+                }else{
+                    console.log("not json:");
+                    console.log(files2Try[i][0]);
+                }
             }
             i += 1;
         }
@@ -1661,12 +1867,14 @@ function Init(){
 
 //Function executed to read a file and append the objects to the project:
 
-function loadObjects(file){
+function loadObjects(file,ins,type){
+    if(type == "json"){
     var list = Object.entries(file);
     var i = 0;
-    while(i<list.length){
+    while((i<list.length && ins == -1)||(i<1)){
         var name = list[i][0];
         var obj = list[i][1];
+        
         if(typeof obj.Pos != 'undefined'){
             var orb = {Parent:-1,frame:"Equitorial",a:obj.Pos.R,e:0,i:obj.Pos.DE,L:obj.Pos.RA-90,w:90,M0:0,t0:0,P:Infinity};
         }else if(typeof obj.orbit != 'undefined'){
@@ -1689,6 +1897,7 @@ function loadObjects(file){
             orb.P = 86400/parseFloat(tle.substring(52+69,63+69));
             orb.a = Math.pow(objectGMass[orb.Parent]*Math.pow(orb.P/(2*Math.PI),2),1/3);
             orbR.dL = 180/Math.PI*(-1.5*(Math.pow(objectRadii[orb.Parent],2)/Math.pow(orb.a*(1-orb.e*orb.e),2))*(1.08262668e-3*Math.sqrt(objectGMass[orb.Parent]/Math.pow(orb.a,3)))*cos(orb.i));
+            orb.P = 360/(360/orb.P-orbR.dL);
             var M = [1,0,0,0,1,0,0,0,1];
             M = MtimesM(M,RotM("z",orb.w));
             M = MtimesM(M,RotM("x",orb.i));
@@ -1697,68 +1906,121 @@ function loadObjects(file){
             bodyAxis.push(M);
             rotL0.push(0);
             rotP.push(orb.P);
-            
+        }else if(typeof obj.MEAN_ANOMALY != 'undefined'){
+            name = obj.OBJECT_NAME;
+            var orb = {Parent:1,frame:"Equitorial",a:0,e:0,i:0,L:0,w:0,M0:0,t0:0,P:Infinity}
+            var orbR = {da:0,de:0,di:0,dL:0,dw:0,dM:0};
+            orb.P = 86400/obj.MEAN_MOTION;
+            orb.e = obj.ECCENTRICITY;
+            orb.i = obj.INCLINATION;
+            orb.L = obj.RA_OF_ASC_NODE;
+            orb.w = obj.ARG_OF_PERICENTER;
+            orb.M0 = obj.MEAN_ANOMALY;
+            orb.a = Math.pow(objectGMass[orb.Parent]*Math.pow(orb.P/(2*Math.PI),2),1/3);
+            orbR.dL = 180/Math.PI*(-1.5*(Math.pow(objectRadii[orb.Parent],2)/Math.pow(orb.a*(1-orb.e*orb.e),2))*(1.08262668e-3*Math.sqrt(objectGMass[orb.Parent]/Math.pow(orb.a,3)))*cos(orb.i));
+            orb.P = 360/(360/orb.P-orbR.dL);
+            var t0 = new Date(obj.EPOCH+"Z");
+            orb.t0 = t0.getTime()/1000;
+            var M = [1,0,0,0,1,0,0,0,1];
+            M = MtimesM(M,RotM("z",orb.w));
+            M = MtimesM(M,RotM("x",orb.i));
+            M = MtimesM(M,RotM("z",orb.L));
+            M = MtimesM(M,RotM("x",-23.43928));
+            if(ins == -1){
+                bodyAxis.push(M);
+                rotL0.push(0);
+                rotP.push(orb.P);
+                obj.Params = {"Radius":0.0,"Color":"#ffffff"};
+                var type = "Satellite \""+obj.CLASSIFICATION_TYPE+"\"";
+            }else{
+                bodyAxis[ins] = M;
+                rotL0[ins] = 0;
+                rotP[ins] = orb.P;
+            }
+        }else if(typeof obj.OrbitLink != 'undefined'){
+            files2Try.push([obj.OrbitLink,"",objectNames.length]);
+            var orb = {Parent:1,frame:"Equitorial",a:obj.OrbitLink,e:0,i:0,L:0,w:0,M0:0,t0:0,P:Infinity}
+            var orbR = {da:0,de:0,di:0,dL:0,dw:0,dM:0};
         }else{
            console.error("Object does not have position type: \n",obj);
         }
         if(orb.t0 =="J2000"){
             orb.t0 = 946728000;
+        }else if(typeof orb.t0 == "string" && orb.t0.includes("JD")){
+            var t0 = parseFloat(orb.t0.substring(0,orb.t0.length - 2));
+            t0 = t0 - 2451545;
+            t0 = t0*86400 + 946728000;
+            orb.t0 = t0;
+        }else if(typeof orb.t0 == "string" && orb.t0.includes("T")){
+            var t0 = new Date(obj.EPOCH);
+            t0 = t0.getTime()/1000;
         }
         if(typeof obj.Type != 'undefined'){
             var type = obj.Type;
         }else{
             var type = "unspecified";
         }
-        if(typeof obj.Params.GM != 'undefined'){
-            var GMass = obj.Params.GM;
-        }else{
-            if(typeof obj.Params.Mass != 'undefined'){
+        if(ins == -1){
+            if(typeof obj.Params.GM != 'undefined'){
+                var GMass = obj.Params.GM;
+            }else if(typeof obj.Params.Mass != 'undefined'){
                 var GMass = G*obj.Params.Mass;
             }else{
                 var GMass = 0;
             }
         }
-        addObject(name,obj.Params.Radius,obj.Params.Color,GMass,type);
-        addObjectOrbit(orb.a,orb.e,orb.i,orb.L,orb.w,orb.M0,orb.t0,orb.Parent,orb.P,orb.frame);
-        if(typeof orbR != 'undefined'){
-            addObjectOrbitRate(orbR.da,orbR.de,orbR.di,orbR.dL,orbR.dw,orbR.dM);
+        if(ins == -1 && typeof obj.Params.Flattening != 'undefined'){
+            var flat = obj.Params.Flattening;
         }else{
-            orbitalRates.push({da:0,de:0,di:0,dL:0,dw:0});
+            var flat = 0;
         }
-        if(typeof obj.Rotation != 'undefined' && typeof tle == 'undefined'){
-            var rot = obj.Rotation;
-            if(typeof rot.AxisRA !='undefined' && typeof rot.AxisDE !='undefined'){
-                var M = [1,0,0,0,1,0,0,0,1];
-                M = MtimesM(M,RotM("z",-rot.AxisRA));
-                M = MtimesM(M,RotM("y",90-rot.AxisDE));
-                M = MtimesM(M,RotM("z",rot.AxisRA));
-                M = MtimesM(M,RotM("x",-23.43928));
-                bodyAxis.push(M);
+        if(ins == -1){
+            addObject(name,obj.Params.Radius,obj.Params.Color,GMass,type,flat);
+            addObjectOrbit(orb.a,orb.e,orb.i,orb.L,orb.w,orb.M0,orb.t0,orb.Parent,orb.P,orb.frame);
+            if(typeof orbR != 'undefined'){
+               addObjectOrbitRate(orbR.da,orbR.de,orbR.di,orbR.dL,orbR.dw,orbR.dM);
             }else{
+                orbitalRates.push({da:0,de:0,di:0,dL:0,dw:0});
+            }
+            if(typeof obj.Rotation != 'undefined' && typeof tle == 'undefined'){
+                var rot = obj.Rotation;
+                if(typeof rot.AxisRA !='undefined' && typeof rot.AxisDE !='undefined'){
+                    var M = [1,0,0,0,1,0,0,0,1];
+                    M = MtimesM(M,RotM("z",-rot.AxisRA));
+                    M = MtimesM(M,RotM("y",90-rot.AxisDE));
+                    M = MtimesM(M,RotM("z",rot.AxisRA));
+                    M = MtimesM(M,RotM("x",-23.43928));
+                    bodyAxis.push(M);
+                }else{
+                    bodyAxis.push([1,0,0,0,1,0,0,0,1]);
+                }
+                if(typeof rot.Long0 != 'undefined'){
+                    rotL0.push(rot.Long0);
+                }else{
+                    rotL0.push(0);
+                }
+                if(typeof rot.Period != 'undefined'){
+                    rotP.push(rot.Period);
+                }
+            }else if(typeof tle == 'undefined'){
                 bodyAxis.push([1,0,0,0,1,0,0,0,1]);
-            }
-            if(typeof rot.Long0 != 'undefined'){
-                rotL0.push(rot.Long0);
-            }else{
                 rotL0.push(0);
+                rotP.push(Infinity);
             }
-            if(typeof rot.Period != 'undefined'){
-                rotP.push(rot.Period);
+            if(typeof obj.Desc != 'undefined'){
+                objectDesc.push(obj.Desc);
+            }else{
+                objectDesc.push("");
             }
-        }else if(typeof tle == 'undefined'){
-            bodyAxis.push([1,0,0,0,1,0,0,0,1]);
-            rotL0.push(0);
-            rotP.push(Infinity);
-        }
-        if(typeof obj.Desc != 'undefined'){
-            objectDesc.push(obj.Desc);
         }else{
-            objectDesc.push("");
+            orbitalParams[ins] = {...orb};
+            orbitalRates[ins] = {...orbR};
         }
+        
         var ind = objectNames.length-1;
         //Doing a quick check to make sure the orbital values make sense based off the object it's orbiting's mass.
         //If they are not the same, it flags it and outputs it to the console.
-        if(orbitalParams[ind].Parent != -1){
+        if(orbitalParams[ind].Parent != -1 && typeof orbitalParams[ind].a != 'string' && typeof objectRadii[orbitalParams[ind].Parent] != 'string'){
             var val = 360/((360/orbitalParams[ind].P)+orbitalRates[ind].dw+orbitalRates[ind].dL);
             var val2 = 2*Math.PI*Math.sqrt(Math.pow(orbitalParams[ind].a,3)/objectGMass[orbitalParams[ind].Parent]);
             var Magnitude = Math.abs(Math.log10(val/val2));
@@ -1777,6 +2039,39 @@ function loadObjects(file){
         }
         i += 1;
     }
+    }else if(type == "tle"){
+        
+    var orb = {Parent:1,frame:"Equitorial",a:0,e:0,i:0,L:0,w:0,M0:0,t0:0,P:Infinity}
+    var orbR = {da:0,de:0,di:0,dL:0,dw:0,dM:0};
+    var tle = file;
+    tle = tle.substring(0,tle.length);
+    var t0 = parseFloat(tle.substring(18,20));
+    t0 = Math.floor(((t0+3)/4)+Math.floor(365*t0))+parseFloat(tle.substring(20,32)) - 1;
+    t0 = 86400*t0 + 946728000 - 12*3600;
+    orb.t0 = t0;
+    console.log(tle.substring(8+71,16+71));
+    orb.i = parseFloat(tle.substring(8+71,16+71));
+    orb.e = parseFloat("0."+tle.substring(27+71,33+71));
+    orb.L = parseFloat(tle.substring(17+71,25+71));
+    orb.w = parseFloat(tle.substring(34+71,42+71));
+    orb.M0 = parseFloat(tle.substring(43+71,51+71));
+    orb.P = 86400/parseFloat(tle.substring(52+71,63+71));
+    orb.a = Math.pow(objectGMass[orb.Parent]*Math.pow(orb.P/(2*Math.PI),2),1/3);
+    orbR.dL = 180/Math.PI*(-1.5*(Math.pow(objectRadii[orb.Parent],2)/Math.pow(orb.a*(1-orb.e*orb.e),2))*(1.08262668e-3*Math.sqrt(objectGMass[orb.Parent]/Math.pow(orb.a,3)))*cos(orb.i));
+    orb.P = 360/(360/orb.P-orbR.dL);
+    var M = [1,0,0,0,1,0,0,0,1];
+    M = MtimesM(M,RotM("z",orb.w));
+    M = MtimesM(M,RotM("x",orb.i));
+    M = MtimesM(M,RotM("z",orb.L));
+    M = MtimesM(M,RotM("x",-23.43928));
+    bodyAxis[ins] = M;
+    rotL0[ins] = 0;
+    rotP[ins] = orb.P;
+    orbitalParams[ins] = {...orb};
+    orbitalRates[ins] = {...orbR};
+    
+    }
+
 }
 
 //City Data:
@@ -1798,6 +2093,8 @@ function loadCities(file){
 
 const PlanetDecal = [
 [
+
+//Earth's Decal _-------------------------------------------------------
 [120.428,170.04,
 120.134,170.55,
 119.84,171,
@@ -7443,8 +7740,508 @@ const PlanetDecal = [
 140.102,6.82,
 141.378,6.451,
 144.912,6.355,
+],
+//Lakes:
+[286.58,37.2,
+286.54,37.06,
+287.08,36.82,
+287.3,36.62,
+287.6,36.48,
+288.04,36.14,
+288.38,35.74,
+289.053,34.972,
+289.193,34.464,
+289.507,34.269,
+289.93,34.287,
+289.7,35.02,
+289.66,35.28,
+289.48,35.66,
+289.32,36.18,
+289.22,36.38,
+289,36.22,
+288.6,36.56,
+288.8,36.62,
+288.76,36.8,
+288.46,36.86,
+288.18,37.2,
+287.8,37.42,
+287.32,37.58,
+286.64,37.68,
+286.1,37.96,
+285.74,38.24,
+285.24,38.48,
+284.82,38.54,
+284.3,38.5,
+283.76,38.4,
+283.62,38.26,
+283.86,38.14,
+284.4,38.14,
+285.06,38,
+285.48,37.72,
+285.98,37.48,
+286.26,37.38
+],
+
+[81.045,36.07,
+82.042,35.663,
+82.195,35.941,
+82.356,36.575,
+83.607,38.603,
+83.762,39.309,
+83.274,39.551,
+83.079,39.246,
+82.764,38.502,
+81.799,37.815,
+80.763,36.784
+],
+
+[65,28.028,
+64.193,27.458,
+63.941,27.221,
+64.157,27.25,
+65.547,27.572,
+66.647,27.956,
+68.221,27.556,
+68.96,27.08,
+69.8,26.92,
+70.6,27.122,
+70.91,27.186,
+70.883,27.307,
+69.899,27.484,
+68.724,27.651,
+67.369,28.44,
+66.36,28.92,
+64.659,29.123,
+63.56,29.14,
+61.939,28.688,
+61.653,28.639,
+61.615,28.479,
+61.82,28.444,
+63.197,28.674,
+64.321,28.308
+],
+
+[100.944,46.746,
+100.638,46.798,
+100.24,46.703,
+100.539,46.361,
+100.844,46.243,
+101.549,46.097,
+102.395,45.961,
+102.839,46.15,
+103.117,45.931,
+103.434,45.792,
+103.647,45.865,
+103.761,46.021,
+103.82,46.41,
+103.07,46.74,
+102.251,46.657,
+101.465,46.62
+],
+
+[96.88,47.92,
+97.429,47.983,
+98.171,47.664,
+98.608,47.385,
+98.905,47.339,
+99.455,47.44,
+99.721,47.284,
+100.209,47.158,
+101.08,47.035,
+101.099,47.133,
+100.238,47.73,
+99.484,48.02,
+98.969,48.154,
+98.376,48.431,
+97.653,48.564,
+97.154,48.513,
+96.537,48.306
+],
+
+[90.4,41.99,
+90.806,41.595,
+91.374,41.437,
+91.596,41.194,
+91.821,41.063,
+92.751,41.265,
+93.44,41.289,
+93.679,41.423,
+94.013,41.99,
+95.136,42.14,
+94.959,42.424,
+95.355,42.718,
+95.185,43.098,
+95.604,43.223,
+95.395,43.56,
+95.09,43.52,
+94.88,43.24,
+93.897,43.327,
+93.01,43.55,
+92.306,43.169,
+91.739,43.041,
+92.06,42.514,
+91.177,42.845,
+90.375,43.169,
+89.603,43.424,
+88.99,43.08,
+87.988,43.288,
+87.991,43.142,
+88.67,42.72,
+89.38,42.32
+],
+
+[213.85,89.872,
+214.136,90.319,
+214.073,91.06,
+213.579,91.506,
+213.252,91.958,
+213.647,92.301,
+213.077,92.547,
+212.952,92.43,
+212.373,92.49,
+211.927,92.715,
+211.648,92.329,
+211.836,91.629,
+211.866,91.027,
+211.815,90.64,
+212.273,90.056,
+212.906,89.913,
+213.332,89.675
+],
+
+[209.837,28.774,
+210.852,28.225,
+212.527,28.882,
+212.944,29.357,
+212.816,29.518,
+212.6,29.466,
+212.584,29.791,
+211.699,29.764,
+211.51,30.08,
+211.106,30.072,
+211.109,29.854,
+210.534,29.37,
+210.502,29.157
+],
+
+[258.991,43.251,
+259.245,43.355,
+258.89,43.63,
+258.445,43.703,
+257.206,43.604,
+255.611,43.493,
+255.463,43.329,
+255.406,43.529,
+254.911,43.595,
+254.771,43.892,
+254.278,43.996,
+254.1,45.011,
+253.437,44.391,
+253.44,44.194,
+253.737,43.987,
+253.679,43.817,
+254.021,43.795,
+254.094,43.572,
+254.939,43.183,
+256.203,43.22,
+257.181,43.357,
+257.86,43.352,
+258.297,43.531,
+258.397,43.342
+],
+
+[210.806,98.578,
+210.464,98.498,
+210.567,98.115,
+210.277,97.848,
+210.147,97.299,
+209.537,96.754,
+209.193,96.038,
+209.372,95.616,
+209.102,95.054,
+209.281,93.455,
+209.653,94.42,
+209.6,94.896,
+209.792,95.041,
+209.758,95.467,
+209.951,95.861,
+209.722,96.244,
+210.528,96.923,
+210.604,97.542,
+211.189,98.73,
+211.022,98.787
+],
+
+[215.26,104.277,
+215.236,104.401,
+214.881,104.012,
+214.707,104.262,
+214.547,104.048,
+214.551,103.672,
+214.321,103.379,
+214.33,102.945,
+214.033,102.209,
+214.323,101.653,
+214.26,100.448,
+213.907,99.802,
+213.996,99.495,
+214.524,100.03,
+214.608,101.081,
+214.937,101.463,
+214.694,102.422,
+214.868,103.701,
+215.056,103.743
+],
+
+[240.053,45.735,
+239.77,45.84,
+239.063,45.631,
+239.346,45.003,
+239.359,44.81,
+238.961,44.625,
+238.921,44.898,
+238.921,45.264,
+238.497,45.788,
+238.285,45.526,
+238.285,45.107,
+238.69,44.5,
+238.78,44.113,
+239.204,44.061,
+239.535,44.295,
+239.558,43.695,
+239.77,43.747,
+240.124,43.904,
+240.124,44.113,
+239.947,44.192,
+239.841,44.48,
+240.124,44.427,
+240.24,45.216
+],
+
+[193.979,30.795,
+193.984,30.914,
+193.919,31.097,
+193.283,31.391,
+192.83,31.491,
+192.46,31.494,
+192.538,31.224,
+192.522,31.12,
+192.697,31.046,
+193.027,31.006,
+193.195,30.871,
+193.591,30.664
+],
+
+[99.294,63.211,
+99.068,63.177,
+99.08,62.931,
+99.306,62.965
+],
+
+[95.145,78.852,
+94.71,78.824,
+94.209,78.49,
+94.115,78.1,
+94.435,78.06,
+94.963,78.478
+],
+
+[217.144,78.149,
+217.015,77.964,
+217.244,77.766,
+217.518,77.839,
+217.482,78.175,
+217.336,78.287
+],
+
+[110.593,106.126,
+110.271,105.929,
+110.016,105.737,
+110.123,105.67,
+110.132,105.546,
+110.114,105.354,
+110.403,105.41,
+111.013,105.886,
+111.04,105.913,
+111.254,106.356,
+111.095,106.507,
+110.999,106.536,
+110.909,106.462,
+110.818,106.401,
+110.749,106.228
+],
+
+[80.596,36.874,
+80.452,36.88,
+80.195,36.857,
+79.569,36.716,
+79.393,36.468,
+79.665,36.255,
+79.573,36.093,
+79.596,36.055,
+79.674,35.906,
+79.764,35.77,
+80.005,35.784,
+79.952,35.9,
+79.816,36.07,
+80.129,36.072,
+80.089,36.179,
+79.944,36.557,
+80.334,36.704,
+80.607,36.732
+],
+
+[215.715,27.72,
+216.054,28.284,
+216.391,28.724,
+216.109,28.985,
+215.351,29.051,
+214.867,28.884,
+215.207,28.886,
+215.578,28.914,
+215.16,28.606,
+214.857,28.448,
+214.487,28.133,
+214.265,27.781,
+214.29,27.702,
+214.666,27.77,
+214.626,27.548,
+214.836,27.703,
+215.08,27.859,
+215.217,27.807,
+215.464,27.744,
+215.14,27.512,
+214.614,27.238,
+214.995,27.252,
+215.234,27.325
+],
+
+[67.816,48.659,
+67.861,48.858,
+67.828,49.149,
+67.321,48.87,
+67.295,48.832,
+67.122,48.372,
+67.41,48.561,
+67.595,48.662,
+67.781,48.571
+],
+
+[60.513,23.031,
+60.643,23.125,
+59.823,23.535,
+62.395,23.441,
+62.387,23.58,
+62.241,23.776,
+62.026,24.145,
+61.893,24.233,
+60.28,24.265,
+60.254,24.346,
+60.335,24.473,
+60.298,24.632,
+58.645,25.12,
+58.664,25.005,
+59.055,24.622,
+58.943,24.554,
+57.435,24.969,
+56.767,24.82,
+56.82,24.681,
+57.674,24.206,
+57.644,24.098,
+55.046,23.951,
+55.102,23.849],
+
+[70.347,30.962,
+68.914,31.44,
+68.801,31.314,
+68.84,31.24,
+70.903,30.45,
+73.455,30.68,
+73.453,30.707],
+
+[78.105,31.986,
+78.456,32.132,
+78.029,32.651,
+78.066,32.769,
+76.796,33.655,
+76.717,33.59,
+76.851,33.296,
+76.922,33.289,
+76.986,33.435,
+77.423,33.062,
+77.187,32.713,
+77.186,32.536,
+77.871,31.981
+],
+
+[99.589,44.41,
+100.237,45.175,
+99.915,45.506,
+99.102,45.368,
+98.598,44.75,
+98.724,45.38,
+98.247,45.935,
+98.3,46.41,
+98.217,46.689,
+97.57,47.02,
+97.52,46.61,
+97.34,46.03,
+96.97,45.93,
+96.35,46.37,
+96.151,46.362,
+96.1,46.11,
+96.65,45.71,
+96.741,45.254,
+96.66,44.8,
+95.92,44.41,
+95.07,44.21,
+95.246,44.076,
+95.28,44.08,
+96.161,43.99,
+95.663,43.591,
+95.851,43.444,
+96.047,43.666,
+96.797,43.79,
+97.558,43.8,
+98.369,43.902,
+99.263,44.096
+],
+
+[94.46,43.97,
+95.246,44.076,
+95.07,44.21,
+94.93,44.59,
+94.71,44.692,
+94.533,45.185,
+94.44,44.85,
+94.04,45.089,
+93.791,45.425,
+93.53,45.916,
+93.48,46.34,
+93.812,46.959,
+93.784,47.618,
+93.378,48.106,
+93.176,48.244,
+92.906,48.354,
+92.566,48.359,
+92.474,48.291,
+92.204,47.766,
+92.197,47.506,
+92.223,47.259,
+92.098,46.769,
+92.288,46.203,
+92.514,45.507,
+93.033,44.737,
+92.882,44.741,
+92.147,45.385,
+92.012,45.267,
+92.404,44.906,
+93,44.26,
+93.68,44.17
 ]
 ],
+
+//Stripes decal ------------------------------------------------------------------------------------------- "1"
 [
 [
 0, 20.0,
@@ -7759,6 +8556,7 @@ const PlanetDecal = [
 360, 160.0,
 ]
 ],
+//Great spot decal "2" --------------------------------------------------
 [
 [
 7,
@@ -7785,6 +8583,2733 @@ const PlanetDecal = [
 107.669872981,
 6.0621778266,
 109.5
+]
+],
+//Moon Decal "3"--------------------------------------------------------
+[
+[
+169.04086834756717,73.82839770022738,
+169.21151536354478,73.82839770022738,
+169.38216237952236,73.74307419223858,
+169.55280939549996,73.65775068424979,
+169.63813290348878,73.65775068424979,
+169.72345641147757,73.65775068424979,
+169.89410342745518,73.65775068424979,
+169.97942693544397,73.48710366827218,
+170.06475044343276,73.40178016028338,
+170.15007395142158,73.40178016028338,
+170.23539745941036,73.40178016028338,
+170.49136798337676,73.31645665229459,
+170.57669149136558,73.31645665229459,
+170.74733850734316,73.31645665229459,
+171.00330903130956,73.31645665229459,
+171.17395604728716,73.31645665229459,
+171.42992657125356,73.23113314430579,
+171.51525007924238,73.0604861283282,
+171.68589709521996,73.0604861283282,
+171.77122060320877,72.97516262033939,
+171.94186761918635,72.97516262033939,
+172.19783814315278,72.88983911235059,
+172.45380866711918,72.80451560436178,
+172.79510269907436,72.71919209637299,
+172.96574971505197,72.71919209637299,
+173.13639673102958,72.63386858838419,
+173.39236725499597,72.54854508039539,
+173.56301427097355,72.54854508039539,
+173.73366128695116,72.46322157240658,
+173.90430830292877,72.37789806441779,
+174.07495531890638,72.29257455642899,
+174.33092584287277,72.20725104844018,
+174.50157285885035,72.03660403246259,
+174.75754338281678,71.86595701648498,
+174.92819039879436,71.7806335084962,
+175.18416092276075,71.60998649251859,
+175.44013144672715,71.439339476541,
+175.52545495471597,71.35401596855219,
+175.61077846270476,71.26869246056339,
+175.78142547868237,71.18336895257458,
+175.95207249465997,71.01272193659699,
+176.12271951063755,70.84207492061938,
+176.37869003460398,70.67142790464179,
+176.54933705058156,70.41545738067539,
+176.71998406655916,70.24481036469778,
+176.97595459052556,69.90351633274258,
+177.14660160650317,69.73286931676499,
+177.40257213046957,69.56222230078738,
+177.48789563845835,69.39157528480979,
+177.74386616242475,69.30625177682099,
+177.91451317840236,69.2209282688322,
+177.99983668639118,69.13560476084339,
+178.08516019437997,68.96495774486579,
+178.25580721035757,68.879634236877,
+178.59710124231276,68.70898722089939,
+178.76774825829037,68.5383402049218,
+179.02371878225676,68.36769318894419,
+179.19436579823437,68.28236968095538,
+179.27968930622316,68.11172266497779,
+179.45033632220077,67.8557521410114,
+179.70630684616717,67.77042863302259,
+179.79163035415596,67.68510512503379,
+179.96227737013356,67.51445810905619,
+180.04760087812235,67.34381109307859,
+180.30357140208875,67.17316407710099,
+180.55954192605518,67.00251706112338,
+180.73018894203275,66.83187004514579,
+180.81551245002157,66.6612230291682,
+180.98615946599915,66.5758995211794,
+181.15680648197676,66.319928997213,
+181.24212998996555,66.14928198123539,
+181.49810051393197,65.9786349652578,
+181.66874752990955,65.80798794928019,
+181.75407103789837,65.55201742531379,
+181.83939454588716,65.46669391732499,
+181.92471805387595,65.21072339335859,
+182.01004156186477,65.040076377381,
+182.18068857784235,64.9547528693922,
+182.26601208583116,64.6987823454258,
+182.43665910180877,64.52813532944819,
+182.60730611778635,64.3574883134706,
+182.77795313376396,64.2721648054818,
+183.03392365773036,64.10151778950419,
+183.28989418169675,63.93087077352659,
+183.46054119767436,63.76022375754899,
+183.63118821365197,63.504253233582595,
+183.71651172164076,63.504253233582595,
+183.80183522962955,63.333606217604995,
+183.97248224560715,63.24828270961619,
+183.97248224560715,62.992312185649794,
+184.14312926158476,62.821665169672194,
+184.22845276957355,62.651018153694594,
+184.31377627756237,62.48037113771699,
+184.39909978555116,62.3950476297282,
+184.48442329353995,62.224400613750596,
+184.65507030951755,62.053753597772996,
+184.74039381750634,61.79778307380659,
+184.91104083348395,61.712459565817795,
+185.08168784946156,61.4564890418514,
+185.16701135745035,61.200518517884994,
+185.33765837342796,60.9445479939186,
+185.42298188141675,60.773900977941,
+185.59362889739435,60.6032539619634,
+185.67895240538314,60.34728343799699,
+185.76427591337196,60.261959930008196,
+185.76427591337196,60.00598940604179,
+185.84959942136075,59.920665898052995,
+186.02024643733836,59.6646953740866,
+186.02024643733836,59.494048358109,
+186.10556994532715,59.3234013421314,
+186.27621696130475,59.1527543261538,
+186.27621696130475,58.9821073101762,
+186.36154046929354,58.72613678620979,
+186.53218748527115,58.5554897702322,
+186.61751099325997,58.299519246265795,
+186.78815800923755,58.0435487222994,
+186.87348151722637,57.8729017063218,
+186.95880502521516,57.7022546903442,
+187.04412853320395,57.446284166377794,
+187.21477554918155,57.1903136424114,
+187.30009905717037,57.019666626433796,
+187.38542256515916,56.7636961024674,
+187.47074607314795,56.5930490864898,
+187.55606958113677,56.507725578500995,
+187.64139308912556,56.3370785625234,
+187.72671659711435,56.081108038557,
+187.72671659711435,55.9104610225794,
+187.81204010510316,55.8251375145906,
+187.89736361309195,55.7398140066018,
+188.23865764504717,55.7398140066018,
+188.23865764504717,55.8251375145906,
+188.32398115303596,55.8251375145906,
+188.40930466102475,55.9104610225794,
+188.49462816901357,55.9957845305682,
+188.49462816901357,56.081108038557,
+188.49462816901357,56.166431546545795,
+188.49462816901357,56.3370785625234,
+188.49462816901357,56.5930490864898,
+188.49462816901357,56.849019610456196,
+188.40930466102475,57.019666626433796,
+188.40930466102475,57.2756371504002,
+188.32398115303596,57.446284166377794,
+188.32398115303596,57.5316076743666,
+188.23865764504717,57.7022546903442,
+188.15333413705835,57.787578198332994,
+188.06801062906956,57.958225214310595,
+187.98268712108074,58.0435487222994,
+187.89736361309195,58.128872230288195,
+187.81204010510316,58.299519246265795,
+187.72671659711435,58.5554897702322,
+187.64139308912556,58.640813278220996,
+187.64139308912556,58.811460294198596,
+187.47074607314795,58.8967838021874,
+187.47074607314795,58.9821073101762,
+187.38542256515916,59.1527543261538,
+187.30009905717037,59.238077834142594,
+187.21477554918155,59.408724850120194,
+187.12945204119276,59.579371866097794,
+187.04412853320395,59.6646953740866,
+187.04412853320395,59.750018882075395,
+186.95880502521516,59.8353423900642,
+186.95880502521516,59.920665898052995,
+186.95880502521516,60.00598940604179,
+186.87348151722637,60.091312914030595,
+186.78815800923755,60.261959930008196,
+186.70283450124876,60.34728343799699,
+186.70283450124876,60.432606945985796,
+186.61751099325997,60.51793045397459,
+186.53218748527115,60.6032539619634,
+186.53218748527115,60.68857746995219,
+186.44686397728236,60.773900977941,
+186.36154046929354,60.9445479939186,
+186.27621696130475,61.029871501907394,
+186.19089345331597,61.200518517884994,
+186.10556994532715,61.2858420258738,
+186.02024643733836,61.4564890418514,
+186.02024643733836,61.541812549840195,
+185.93492292934957,61.712459565817795,
+185.84959942136075,61.79778307380659,
+185.76427591337196,61.883106581795396,
+185.67895240538314,62.053753597772996,
+185.42298188141675,62.13907710576179,
+185.33765837342796,62.3950476297282,
+185.25233486543917,62.48037113771699,
+185.16701135745035,62.5656946457058,
+185.16701135745035,62.651018153694594,
+185.08168784946156,62.821665169672194,
+184.99636434147277,62.90698867766099,
+184.99636434147277,62.992312185649794,
+184.91104083348395,63.162959201627395,
+184.82571732549516,63.24828270961619,
+184.74039381750634,63.333606217604995,
+184.74039381750634,63.41892972559379,
+184.65507030951755,63.58957674157139,
+184.56974680152877,63.674900249560196,
+184.48442329353995,63.76022375754899,
+184.39909978555116,64.0161942815154,
+184.31377627756237,64.10151778950419,
+184.22845276957355,64.18684129749299,
+184.14312926158476,64.3574883134706,
+184.05780575359597,64.52813532944819,
+183.97248224560715,64.6987823454258,
+183.88715873761836,64.78410585341459,
+183.88715873761836,64.86942936140339,
+183.80183522962955,64.9547528693922,
+183.71651172164076,65.12539988536979,
+183.71651172164076,65.21072339335859,
+183.63118821365197,65.2960469013474,
+183.46054119767436,65.55201742531379,
+183.37521768968557,65.6373409333026,
+183.28989418169675,65.72266444129139,
+183.20457067370796,65.80798794928019,
+183.11924716571917,65.9786349652578,
+182.94860014974157,66.2346054892242,
+182.77795313376396,66.319928997213,
+182.69262962577517,66.49057601319059,
+182.60730611778635,66.6612230291682,
+182.52198260979756,66.83187004514579,
+182.35133559381995,67.00251706112338,
+182.18068857784235,67.17316407710099,
+182.01004156186477,67.42913460106739,
+181.75407103789837,67.599781617045,
+181.66874752990955,67.77042863302259,
+181.49810051393197,67.9410756490002,
+181.32745349795437,68.11172266497779,
+181.07148297398797,68.28236968095538,
+180.90083595801036,68.45301669693299,
+180.73018894203275,68.62366371291058,
+180.64486543404396,68.70898722089939,
+180.38889491007757,68.79431072888819,
+180.21824789409996,68.96495774486579,
+180.04760087812235,69.05028125285459,
+179.79163035415596,69.30625177682099,
+179.62098333817835,69.30625177682099,
+179.45033632220077,69.4768987927986,
+179.27968930622316,69.56222230078738,
+179.19436579823437,69.73286931676499,
+179.02371878225676,69.8181928247538,
+178.93839527426798,69.90351633274258,
+178.76774825829037,69.98883984073139,
+178.68242475030155,70.159486856709,
+178.51177773432397,70.24481036469778,
+178.25580721035757,70.41545738067539,
+177.99983668639118,70.58610439665298,
+177.82918967041357,70.67142790464179,
+177.65854265443596,70.84207492061938,
+177.57321914644717,70.92739842860819,
+177.48789563845835,71.01272193659699,
+177.40257213046957,71.01272193659699,
+177.23192511449196,71.18336895257458,
+177.06127809851435,71.35401596855219,
+176.97595459052556,71.52466298452978,
+176.80530757454795,71.69531000050739,
+176.54933705058156,71.7806335084962,
+176.37869003460398,71.95128052447379,
+176.20804301862637,72.1219275404514,
+176.12271951063755,72.20725104844018,
+175.86674898667115,72.29257455642899,
+175.78142547868237,72.46322157240658,
+175.61077846270476,72.63386858838419,
+175.44013144672715,72.71919209637299,
+175.18416092276075,72.88983911235059,
+175.01351390678317,72.97516262033939,
+174.84286689080557,73.0604861283282,
+174.58689636683917,73.14580963631698,
+174.41624935086156,73.31645665229459,
+174.24560233488396,73.40178016028338,
+174.07495531890638,73.48710366827218,
+173.81898479493998,73.57242717626099,
+173.73366128695116,73.65775068424979,
+173.47769076298476,73.74307419223858,
+173.39236725499597,73.82839770022738,
+173.22172023901837,73.82839770022738,
+173.05107322304076,73.91372120821619,
+172.96574971505197,73.99904471620499,
+172.79510269907436,73.99904471620499,
+172.62445568309676,73.99904471620499,
+172.53913217510797,74.08436822419378,
+172.45380866711918,74.08436822419378,
+172.36848515913036,74.16969173218259,
+172.19783814315278,74.16969173218259,
+172.02719112717517,74.16969173218259,
+171.94186761918635,74.16969173218259,
+171.77122060320877,74.16969173218259,
+171.68589709521996,74.16969173218259,
+171.51525007924238,74.16969173218259,
+171.42992657125356,74.16969173218259,
+171.25927955527598,74.16969173218259,
+171.08863253929837,74.16969173218259,
+171.00330903130956,74.16969173218259,
+170.74733850734316,74.16969173218259,
+170.66201499935437,74.16969173218259,
+170.49136798337676,74.16969173218259,
+170.40604447538797,74.16969173218259,
+170.32072096739915,74.16969173218259,
+170.23539745941036,74.16969173218259,
+170.06475044343276,74.16969173218259,
+169.89410342745518,74.16969173218259,
+169.80877991946636,74.16969173218259,
+169.72345641147757,74.16969173218259,
+169.63813290348878,74.16969173218259,
+169.55280939549996,74.16969173218259,
+169.46748588751117,74.08436822419378,
+169.29683887153357,73.99904471620499,
+169.21151536354478,73.99904471620499,
+169.21151536354478,73.91372120821619,
+169.12619185555596,73.91372120821619,
+169.0512366130652,73.88588750455034,
+169.0384236353772,73.83463559379831,
+169.0384236353772,73.82182261611031,
+],
+[
+187.27956837390678,57.30035878663706,
+187.12788213706511,57.14867254979539,
+186.97619590022344,56.84530007611205,
+186.82450966338178,56.541927602428714,
+186.82450966338178,56.39024136558704,
+186.82450966338178,56.0868688919037,
+186.82450966338178,55.93518265506203,
+186.82450966338178,55.78349641822036,
+186.82450966338178,55.63181018137869,
+186.82450966338178,55.48012394453702,
+186.6728234265401,55.025065234012004,
+186.52113718969844,54.570006523486995,
+186.36945095285677,54.266634049803656,
+186.2177647160151,53.96326157612031,
+186.06607847917343,53.81157533927864,
+186.06607847917343,53.65988910243697,
+185.91439224233176,53.35651662875363,
+185.61101976864842,53.05314415507029,
+185.61101976864842,52.749771681386946,
+185.45933353180675,52.44639920770361,
+185.30764729496508,52.14302673402027,
+185.1559610581234,51.9913404971786,
+185.1559610581234,51.53628178665358,
+185.00427482128174,51.38459554981191,
+184.85258858444007,51.08122307612857,
+184.54921611075673,50.777850602445234,
+184.39752987391506,50.17110565507855,
+184.2458436370734,49.86773318139521,
+183.94247116339005,49.260988234028524,
+183.6390986897067,48.805929523503515,
+183.48741245286504,48.19918457613683,
+183.33572621602335,47.44075339192848,
+182.88066750549834,46.68232220772013,
+182.577295031815,46.22726349719511,
+182.27392255813166,45.7722047866701,
+181.81886384760665,45.16545983930342,
+181.36380513708164,44.55871489193674,
+180.75706018971496,44.10365618141173,
+180.45368771603162,43.64859747088671,
+179.69525653182328,43.193538760361704,
+179.39188405813994,43.041852523520035,
+179.0885115844566,42.738480049836696,
+178.78513911077323,42.586793812995026,
+178.4817666370899,42.28342133931168,
+178.33008040024822,42.28342133931168,
+177.8750216897232,42.13173510247001,
+177.57164921603987,41.98004886562834,
+177.26827674235653,41.98004886562834,
+176.9649042686732,41.82836262878667,
+176.50984555814819,41.676676391945,
+176.20647308446485,41.676676391945,
+175.75141437393984,41.676676391945,
+175.29635566341483,41.524990155103325,
+174.9929831897315,41.524990155103325,
+174.53792447920648,41.373303918261655,
+174.08286576868144,41.373303918261655,
+173.7794932949981,41.221617681419986,
+173.3244345844731,41.221617681419986,
+173.02106211078976,41.221617681419986,
+172.71768963710642,41.069931444578316,
+172.41431716342308,41.069931444578316,
+171.95925845289807,40.918245207736646,
+171.65588597921473,40.918245207736646,
+171.20082726868972,40.918245207736646,
+170.7457685581647,40.76655897089498,
+170.2907098476397,40.76655897089498,
+169.98733737395636,40.76655897089498,
+169.83565113711467,40.76655897089498,
+169.38059242658966,40.61487273405331,
+168.92553371606465,40.46318649721164,
+168.31878876869797,40.46318649721164,
+168.01541629501463,40.31150026036997,
+167.7120438213313,40.1598140235283,
+167.40867134764795,40.00812778668662,
+167.1052988739646,39.85644154984495,
+166.6502401634396,39.85644154984495,
+166.34686768975627,39.70475531300328,
+166.04349521607293,39.55306907616161,
+165.7401227423896,39.55306907616161,
+165.43675026870625,39.401382839319936,
+165.28506403186458,39.401382839319936,
+164.9816915581812,39.0980103656366,
+164.67831908449787,39.0980103656366,
+164.37494661081453,39.0980103656366,
+164.22326037397286,38.94632412879493,
+163.91988790028952,38.94632412879493,
+163.46482918976452,38.94632412879493,
+163.16145671608118,38.94632412879493,
+162.85808424239784,38.94632412879493,
+162.40302553187283,38.94632412879493,
+161.94796682134782,38.94632412879493,
+161.4929081108228,39.0980103656366,
+161.0378494002978,39.0980103656366,
+159.2850306732192,39.637339187452284,
+158.82997196246666,39.7890254243698,
+158.2232270147966,39.94071166128731,
+157.61648206712655,39.94071166128731,
+157.16142335637403,40.09239789820482,
+157.0097371194565,40.395770372039856,
+156.70636464562148,40.395770372039856,
+156.55467840870398,40.54745660895737,
+156.25130593486892,40.69914284587488,
+156.09961969795143,41.00251531970991,
+155.7962472241164,41.00251531970991,
+155.49287475028137,41.30588779354494,
+155.34118851336385,41.609260267379966,
+155.03781603952882,41.76094650429748,
+154.7344435656938,42.064318978132505,
+154.43107109185877,42.21600521505002,
+154.27938485494127,42.67106392580256,
+153.97601238110624,42.97443639963758,
+153.82432614418872,43.277808873472615,
+153.82432614418872,43.58118134730764,
+153.67263990727122,43.732867584225154,
+153.67263990727122,43.88455382114267,
+153.36926743343616,43.88455382114267,
+153.06589495960114,43.58118134730764,
+152.7625224857661,43.1261226365551,
+152.6108362488486,42.97443639963758,
+152.3074637750136,42.82275016272007,
+152.3074637750136,42.67106392580256,
+151.85240506426103,42.519377688885044,
+151.3973463535085,42.519377688885044,
+150.94228764275596,42.36769145196753,
+150.79060140583846,42.36769145196753,
+150.4872289320034,42.36769145196753,
+149.88048398433335,42.36769145196753,
+149.57711151049833,42.36769145196753,
+149.42542527358083,42.36769145196753,
+148.97036656282827,42.36769145196753,
+148.51530785207575,42.36769145196753,
+148.0602491413232,42.519377688885044,
+147.60519043057064,42.519377688885044,
+147.15013171981812,42.519377688885044,
+146.8467592459831,42.519377688885044,
+146.24001429831304,42.67106392580256,
+145.93664182447802,42.67106392580256,
+145.633269350643,42.82275016272007,
+145.17821063989044,42.97443639963758,
+144.8748381660554,42.97443639963758,
+144.41977945530286,43.1261226365551,
+143.96472074455033,43.1261226365551,
+143.8130345076328,43.42949511039013,
+143.50966203379778,43.58118134730764,
+143.35797579688028,43.58118134730764,
+143.20628955996276,43.88455382114267,
+143.20628955996276,44.03624005806018,
+143.20628955996276,44.33961253189521,
+143.20628955996276,44.79467124264775,
+143.20628955996276,45.09804371648278,
+143.20628955996276,45.24972995340029,
+143.20628955996276,45.553102427235316,
+143.20628955996276,45.85647490107034,
+143.20628955996276,46.159847374905375,
+143.35797579688028,46.31153361182289,
+143.35797579688028,46.614906085657914,
+143.6613482707153,46.76659232257543,
+143.8130345076328,46.76659232257543,
+144.11640698146783,47.06996479641046,
+144.11640698146783,47.22165103332797,
+144.41977945530286,47.525023507163,
+144.5714656922204,47.828395980998025,
+144.5714656922204,47.98008221791554,
+144.72315192913788,48.28345469175056,
+144.8748381660554,48.435140928668076,
+145.02652440297294,48.58682716558559,
+145.17821063989044,48.7385134025031,
+145.17821063989044,48.89019963942062,
+145.48158311372546,49.19357211325565,
+145.633269350643,49.34525835017316,
+145.7849555875605,49.34525835017316,
+145.93664182447802,49.34525835017316,
+145.48158311372546,49.496944587090674,
+145.02652440297294,49.496944587090674,
+144.8748381660554,49.64863082400819,
+144.5714656922204,49.64863082400819,
+144.41977945530286,49.64863082400819,
+144.26809321838536,49.64863082400819,
+144.3688662514255,49.58718384194901,
+144.19821923467995,49.58718384194901,
+143.77160169281618,49.58718384194901,
+143.43030765932517,49.58718384194901,
+143.08901362583413,49.58718384194901,
+142.74771959234312,49.67250735032177,
+142.49174906722484,49.757830858694525,
+141.9798080169883,49.843154367067285,
+141.6385139834973,49.843154367067285,
+141.2118964416335,49.92847787544004,
+140.87060240814247,50.0138013838128,
+140.4439848662787,50.0138013838128,
+140.18801434116043,50.18444840055831,
+139.93204381604218,50.26977190893106,
+139.76139679929665,50.35509541730382,
+139.5054262741784,50.61106594242209,
+139.5054262741784,50.86703646754035,
+139.33477925743287,51.37897751777689,
+139.0788087323146,51.72027155126791,
+138.7375146988236,52.06156558475894,
+138.22557364858704,52.23221260150445,
+137.79895610672327,52.3175361098772,
+137.3723385648595,52.3175361098772,
+137.03104453136848,52.40285961824996,
+136.68975049787744,52.488183126622715,
+136.43377997275917,52.488183126622715,
+136.09248593926816,52.40285961824996,
+135.75119190577715,52.40285961824996,
+135.49522138065888,52.40285961824996,
+135.0686038387951,52.40285961824996,
+134.6419862969313,52.40285961824996,
+134.38601577181305,52.40285961824996,
+134.21536875506752,52.3175361098772,
+134.044721738322,52.23221260150445,
+133.8740747215765,52.14688909313169,
+133.703427704831,51.890918568013426,
+133.5327806880855,51.5496245345224,
+133.44745717971273,51.20833050103138,
+133.36213367133996,50.86703646754035,
+133.27681016296722,50.35509541730382,
+133.27681016296722,49.843154367067285,
+133.27681016296722,49.67250735032177,
+133.27681016296722,49.245889808457996,
+133.19148665459446,48.90459577496697,
+133.1061631462217,48.56330174147595,
+133.02083963784895,48.22200770798492,
+132.93551612947618,47.8807136744939,
+132.85019262110345,47.53941964100287,
+132.85019262110345,47.28344911588461,
+132.6795456043579,46.85683157402083,
+132.5088985876124,46.60086104890256,
+132.3382515708669,46.344890523784294,
+132.1676045541214,46.08891999866603,
+131.99695753737586,45.83294947354776,
+131.82631052063036,45.57697894842949,
+131.65566350388485,45.065037898192955,
+131.65566350388485,44.55309684795642,
+131.65566350388485,44.12647930609264,
+131.65566350388485,43.870508780974376,
+131.65566350388485,43.52921474748335,
+131.82631052063036,43.35856773073784,
+132.08228104574863,43.017273697246814,
+132.3382515708669,42.76130317212855,
+132.5088985876124,42.67597966375579,
+132.76486911273068,42.50533264701028,
+133.19148665459446,42.334685630264765,
+133.703427704831,42.16403861351925,
+134.044721738322,41.99339159677375,
+134.55666278855855,41.90806808840099,
+135.0686038387951,41.737421071655476,
+135.58054488903161,41.737421071655476,
+136.0071624308954,41.65209756328272,
+136.6044269895047,41.65209756328272,
+136.9457210229957,41.56677405490996,
+137.20169154811398,41.48145054653721,
+137.45766207323226,41.3108035297917,
+137.62830908997776,41.140156513046186,
+138.1402501402143,40.969509496300674,
+138.3108971569598,40.7135389711824,
+138.56686768207808,40.372244937691384,
+138.7375146988236,40.286921429318625,
+139.0366736759476,39.72652501503198,
+139.64341862467947,39.322028382544076,
+140.04791525716738,38.91753175005617,
+140.45241188965528,38.71528343381222,
+141.05915683838714,38.31078680132431,
+141.665901787119,38.10853848508036,
+142.27264673585086,37.90629016883641,
+143.08164000082667,37.704041852592454,
+143.68838494955853,37.29954522010455,
+144.29512989829038,37.29954522010455,
+144.90187484702224,37.097296903860595,
+145.5086197957541,36.89504858761664,
+146.11536474448596,36.69280027137269,
+146.92435800946177,36.69280027137269,
+147.32885464194968,36.08605532264083,
+147.73335127443758,35.88380700639688,
+147.93559959068153,35.681558690152926,
+148.1378479069255,35.47931037390897,
+148.34009622316944,34.872565425177115,
+148.5423445394134,34.67031710893316,
+148.5423445394134,34.46806879268921,
+148.34009622316944,34.0635721602013,
+147.73335127443758,33.456827211469445,
+147.12660632570572,33.05233057898154,
+146.72210969321782,32.85008226273759,
+146.51986137697386,32.85008226273759,
+145.913116428242,32.647833946493634,
+145.30637147951015,32.44558563024968,
+144.6996265307783,32.24333731400573,
+144.49737821453434,32.24333731400573,
+143.48613663331457,32.041088997761776,
+142.67714336833876,32.041088997761776,
+142.27264673585086,32.041088997761776,
+141.665901787119,31.838840681517823,
+140.8569085221432,31.838840681517823,
+140.25016357341133,31.838840681517823,
+139.23892199219156,31.838840681517823,
+138.42992872721575,31.838840681517823,
+137.62093546223994,32.24333731400573,
+136.60969388102018,32.44558563024968,
+136.00294893228832,32.85008226273759,
+134.7894590348246,33.25457889522549,
+133.5759691373609,33.6590755277134,
+132.96922418862903,33.86132384395735,
+132.16023092365322,34.0635721602013,
+131.3512376586774,34.0635721602013,
+130.5422443937016,34.265820476445256,
+129.93549944496974,34.46806879268921,
+128.92425786374997,34.872565425177115,
+128.11526459877416,35.07481374142107,
+127.5085196500423,35.27706205766502,
+126.69952638506649,35.27706205766502,
+126.09278143633463,35.27706205766502,
+125.48603648760277,35.27706205766502,
+124.87929153887092,34.872565425177115,
+124.27254659013906,34.872565425177115,
+123.6658016414072,34.872565425177115,
+122.85680837643139,34.872565425177115,
+122.04781511145558,34.872565425177115,
+121.23882184647977,34.872565425177115,
+119.8230836327721,34.872565425177115,
+119.41858700028419,34.872565425177115,
+119.01409036779629,34.872565425177115,
+118.81184205155233,34.872565425177115,
+117.80060047033255,34.46806879268921,
+117.39610383784465,34.265820476445256,
+117.1938555216007,34.265820476445256,
+116.58711057286884,34.0635721602013,
+116.18261394038093,34.0635721602013,
+115.77811730789303,34.265820476445256,
+115.37362067540512,34.67031710893316,
+115.17137235916117,34.67031710893316,
+114.56462741042931,34.67031710893316,
+114.36237909418536,34.872565425177115,
+113.95788246169745,34.872565425177115,
+113.3511375129656,35.07481374142107,
+113.14888919672164,35.07481374142107,
+111.68820691390047,34.76020523519381,
+111.328654351689,34.40065267298233,
+110.60954922726606,34.40065267298233,
+109.53089154063164,34.40065267298233,
+108.45223385399723,34.40065267298233,
+107.37357616736281,34.40065267298233,
+106.65447104293986,34.40065267298233,
+105.57581335630545,34.40065267298233,
+105.21626079409398,34.40065267298233,
+104.49715566967103,34.76020523519381,
+104.13760310745957,35.11975779740528,
+104.13760310745957,35.47931035961675,
+103.77805054524809,35.83886292182822,
+104.13760310745957,36.55796804625116,
+104.85670823188251,36.91752060846264,
+105.21626079409398,37.636625732885584,
+105.57581335630545,37.99617829509705,
+106.2949184807284,38.35573085730852,
+106.65447104293986,38.71528341952,
+107.01402360515134,39.43438854394294,
+107.37357616736281,39.79394110615441,
+106.65447104293986,40.15349366836588,
+105.57581335630545,40.15349366836588,
+104.49715566967103,40.51304623057735,
+103.77805054524809,40.87259879278883,
+103.05894542082515,40.87259879278883,
+102.69939285861368,41.59170391721177,
+102.3398402964022,42.31080904163471,
+102.3398402964022,43.02991416605766,
+102.3398402964022,44.10857185269207,
+102.3398402964022,45.18722953932649,
+102.3398402964022,45.54678210153796,
+102.3398402964022,45.90633466374943,
+102.3398402964022,46.2658872259609,
+102.3398402964022,46.98499235038385,
+103.41849798303662,47.70409747480679,
+103.77805054524809,48.06365003701826,
+104.49715566967103,48.06365003701826,
+104.13760310745957,49.501860285864154,
+103.41849798303662,50.58051797249857,
+102.69939285861368,51.29962309692151,
+102.3398402964022,51.29962309692151,
+101.98028773419074,51.659175659132984,
+101.62073517197926,52.37828078355592,
+101.62073517197926,52.7378333457674,
+100.90163004755632,53.09738590797887,
+100.54207748534485,53.09738590797887,
+100.54207748534485,53.45693847019034,
+100.54207748534485,53.816491032401814,
+99.82297236092191,54.53559615682475,
+99.82297236092191,55.61425384345917,
+99.82297236092191,56.33335896788211,
+99.82297236092191,56.69291153009358,
+99.82297236092191,57.412016654516535,
+99.82297236092191,58.13112177893947,
+99.46341979871042,59.20977946557389,
+98.7443146742875,59.928884589996834,
+97.66565698765308,60.2884371522083,
+97.30610442544159,60.64798971441978,
+97.30610442544159,61.00754227663125,
+96.94655186323013,61.36709483884272,
+96.94655186323013,61.726647401054194,
+96.94655186323013,62.44575252547713,
+96.58699930101866,62.80530508768861,
+96.58699930101866,63.52441021211155,
+96.58699930101866,63.883962774323024,
+96.94655186323013,64.2435153365345,
+96.94655186323013,64.96262046095744,
+97.30610442544159,65.32217302316892,
+98.02520954986454,66.04127814759185,
+98.7443146742875,67.11993583422627,
+99.10386723649896,68.19859352086068,
+100.18252492313337,69.2772512074951,
+100.18252492313337,69.99635633191804,
+100.54207748534485,70.71546145634099,
+100.90163004755632,71.07501401855245,
+101.26118260976779,71.43456658076393,
+101.62073517197926,72.15367170518687,
+101.62073517197926,72.51322426739834,
+101.98028773419074,73.2323293918213,
+102.3398402964022,73.59188195403276,
+102.69939285861368,73.95143451624423,
+103.41849798303662,74.67053964066717,
+104.13760310745957,75.74919732730159,
+104.49715566967103,76.10874988951306,
+104.85670823188251,76.827855013936,
+104.85670823188251,77.18740757614748,
+105.57581335630545,77.90651270057042,
+105.93536591851692,78.62561782499337,
+106.65447104293986,78.98517038720483,
+107.37357616736281,79.34472294941631,
+108.09268129178575,80.06382807383925,
+108.81178641620869,80.06382807383925,
+108.81178641620869,80.42338063605072,
+109.53089154063164,80.7829331982622,
+110.60954922726606,81.50203832268514,
+111.68820691390047,82.22114344710809,
+112.40731203832341,82.94024857153103,
+112.76686460053489,83.2998011337425,
+113.48596972495783,84.37845882037692,
+113.8455222871693,85.09756394479986,
+114.20507484938076,85.8166690692228,
+114.56462741159224,86.53577419364575,
+114.92417997380372,87.25487931806869,
+114.92417997380372,87.61443188028016,
+115.2837325360152,87.97398444249163,
+115.64328509822666,88.3335370047031,
+115.64328509822666,88.69308956691458,
+116.00283766043813,89.41219469133752,
+116.00283766043813,90.13129981576046,
+116.00283766043813,90.49085237797193,
+116.36239022264961,91.20995750239487,
+116.72194278486107,91.92906262681782,
+116.72194278486107,92.28861518902929,
+117.08149534707255,93.00772031345224,
+117.44104790928402,93.72682543787518,
+117.8006004714955,94.44593056229812,
+117.8006004714955,95.16503568672107,
+117.8006004714955,95.88414081114401,
+118.16015303370696,96.60324593556696,
+118.16015303370696,97.3223510599899,
+118.87925815812991,98.40100874662431,
+119.59836328255285,99.8392189954702,
+120.31746840697579,100.55832411989314,
+120.67702096918727,101.2774292443161,
+121.03657353139874,101.63698180652756,
+121.75567865582168,102.35608693095051,
+122.47478378024462,102.35608693095051,
+123.55344146687904,102.71563949316197,
+124.27254659130199,102.71563949316197,
+124.99165171572493,102.71563949316197,
+125.71075684014787,101.99653436873903,
+126.42986196457082,101.2774292443161,
+127.14896708899376,100.91787668210462,
+127.50851965120523,100.91787668210462,
+128.2276247756282,101.2774292443161,
+129.3062824622626,101.99653436873903,
+130.38494014889702,102.35608693095051,
+131.8231503977429,102.71563949316197,
+132.9018080843773,102.71563949316197,
+134.34001833322318,102.71563949316197,
+135.4186760198576,102.71563949316197,
+136.13778114428055,102.71563949316197,
+136.8568862687035,102.71563949316197,
+137.57599139312643,102.71563949316197,
+138.65464907976084,102.71563949316197,
+139.3737542041838,102.71563949316197,
+140.09285932860675,103.07519205537345,
+140.81196445302967,103.43474461758493,
+141.17151701524116,103.79429717979639,
+141.17151701524116,104.15384974200786,
+141.17151701524116,104.8729548664308,
+140.81196445302967,105.59205999085376,
+140.09285932860675,105.95161255306522,
+139.73330676639526,106.3111651152767,
+139.01420164197233,107.03027023969963,
+137.93554395533792,107.74937536412259,
+137.21643883091497,107.74937536412259,
+136.8568862687035,108.46848048854552,
+136.13778114428055,109.18758561296846,
+135.4186760198576,109.54713817517994,
+134.69957089543468,109.90669073739141,
+134.34001833322318,110.26624329960288,
+133.98046577101172,110.62579586181435,
+133.98046577101172,110.98534842402583,
+133.98046577101172,111.70445354844877,
+133.98046577101172,112.4235586728717,
+133.62091320880026,113.14266379729466,
+133.62091320880026,113.50221635950612,
+133.62091320880026,114.22132148392907,
+133.98046577101172,114.94042660835203,
+133.98046577101172,115.29997917056349,
+133.98046577101172,115.65953173277495,
+134.34001833322318,116.01908429498644,
+135.05912345764614,116.3786368571979,
+135.4186760198576,116.73818941940937,
+136.13778114428055,117.45729454383232,
+136.8568862687035,117.8168471060438,
+137.57599139312643,118.53595223046673,
+138.29509651754938,118.89550479267821,
+139.01420164197233,118.89550479267821,
+139.73330676639526,119.25505735488969,
+140.4524118908182,119.61460991710115,
+142.25017470187558,119.97416247931262,
+142.60972726408704,119.97416247931262,
+142.9692798262985,119.97416247931262,
+143.68838495072146,119.97416247931262,
+144.4074900751444,119.97416247931262,
+145.48614776177882,119.25505735488969,
+146.56480544841324,118.53595223046673,
+146.9243580106247,117.8168471060438,
+147.64346313504765,117.45729454383232,
+148.00301569725912,117.09774198162086,
+148.72212082168207,116.73818941940937,
+149.80077850831648,116.3786368571979,
+150.16033107052795,115.65953173277495,
+150.8794361949509,115.29997917056349,
+151.23898875716236,114.94042660835203,
+151.59854131937385,114.58087404614054,
+151.9580938815853,114.22132148392907,
+151.9580938815853,113.86176892171761,
+153.03675156821973,113.50221635950612,
+153.75585669264268,113.50221635950612,
+154.8345143792771,114.22132148392907,
+155.9131720659115,115.29997917056349,
+156.99182975254593,116.01908429498644,
+157.3513823147574,116.3786368571979,
+158.4300400013918,117.45729454383232,
+158.78959256360326,117.8168471060438,
+159.86825025023768,118.89550479267821,
+160.9469079368721,119.25505735488969,
+161.66601306129505,119.97416247931262,
+162.385118185718,120.3337150415241,
+163.82332843456388,120.69326760373556,
+164.54243355898683,120.69326760373556,
+165.9806438078327,120.3337150415241,
+167.41885405667858,119.97416247931262,
+168.497511743313,119.25505735488969,
+169.9357219921589,118.53595223046673,
+170.65482711658186,118.17639966825527,
+171.37393224100478,117.8168471060438,
+171.37393224100478,116.73818941940937,
+172.09303736542773,116.73818941940937,
+172.8121424898507,116.3786368571979,
+173.5312476142736,115.65953173277495,
+174.60990530090803,115.65953173277495,
+174.96945786311952,115.65953173277495,
+175.32901042533098,115.29997917056349,
+176.04811554975393,115.29997917056349,
+176.04811554975393,114.58087404614054,
+176.4076681119654,113.86176892171761,
+176.4076681119654,112.4235586728717,
+176.4076681119654,111.70445354844877,
+176.04811554975393,110.26624329960288,
+175.68856298754247,109.54713817517994,
+174.60990530090803,107.74937536412259,
+174.25035273869656,106.67071767748817,
+173.5312476142736,105.23250742864228,
+173.17169505206215,104.15384974200786,
+172.4525899276392,103.07519205537345,
+172.09303736542773,101.99653436873903,
+171.73348480321627,101.63698180652756,
+171.37393224100478,100.55832411989314,
+171.01437967879332,99.47966643325873,
+170.65482711658186,98.76056130883579,
+170.65482711658186,98.40100874662431,
+170.29527455437037,97.68190362220138,
+169.9357219921589,96.60324593556696,
+169.9357219921589,95.88414081114401,
+169.9357219921589,95.52458824893255,
+169.9357219921589,95.16503568672107,
+169.9357219921589,94.80548312450959,
+169.9357219921589,94.44593056229812,
+169.9357219921589,93.72682543787518,
+169.9357219921589,92.64816775124076,
+170.29527455437037,92.28861518902929,
+170.65482711658186,91.92906262681782,
+170.65482711658186,91.56951006460635,
+171.37393224100478,90.49085237797193,
+172.09303736542773,90.13129981576046,
+172.8121424898507,89.41219469133752,
+172.8121424898507,89.05264212912604,
+173.17169505206215,88.69308956691458,
+173.8908001764851,88.69308956691458,
+174.60990530090803,88.3335370047031,
+174.96945786311952,87.97398444249163,
+175.32901042533098,87.25487931806869,
+175.68856298754247,87.25487931806869,
+176.04811554975393,86.89532675585721,
+176.4076681119654,86.17622163143427,
+176.76722067417688,85.8166690692228,
+177.12677323638835,84.73801138258838,
+177.12677323638835,83.65935369595397,
+177.12677323638835,82.94024857153103,
+176.76722067417688,82.58069600931955,
+176.76722067417688,82.22114344710809,
+176.76722067417688,81.86159088489661,
+176.76722067417688,81.14248576047366,
+177.4863257985998,80.42338063605072,
+177.4863257985998,80.06382807383925,
+177.4863257985998,79.70427551162778,
+177.8458783608113,79.34472294941631,
+178.20543092302276,78.98517038720483,
+178.9245360474457,78.62561782499337,
+178.9245360474457,78.2660652627819,
+178.9245360474457,77.90651270057042,
+178.9245360474457,77.18740757614748,
+178.9245360474457,76.827855013936,
+178.9245360474457,76.10874988951306,
+178.56498348523422,75.38964476509013,
+178.20543092302276,75.38964476509013,
+177.4863257985998,75.03009220287865,
+177.12677323638835,74.67053964066717,
+176.76722067417688,74.67053964066717,
+176.04811554975393,74.67053964066717,
+175.68856298754247,74.67053964066717,
+175.32901042533098,74.31098707845571,
+174.96945786311952,74.31098707845571,
+174.60990530090803,74.31098707845571,
+174.25035273869656,73.95143451624423,
+173.8908001764851,73.59188195403276,
+173.75914397508265,73.64575759683657,
+],
+[
+160.25882624876394,78.8675684460817,
+160.01885388002572,78.81957397233407,
+159.8748704587828,78.81957397233407,
+159.63489809004457,78.81957397233407,
+159.49091466880165,78.81957397233407,
+159.34693124755873,78.8675684460817,
+159.25094230006346,78.91556291982936,
+159.15495335256816,79.01155186732464,
+159.01096993132523,79.10754081481993,
+158.8669865100823,79.25152423606285,
+158.81899203633466,79.39550765730577,
+158.7230030888394,79.5394910785487,
+158.6270141413441,79.68347449979163,
+158.53102519384882,79.92344686852984,
+158.53102519384882,80.11542476352041,
+158.57901966759644,80.25940818476333,
+158.6270141413441,80.49938055350154,
+158.67500861509174,80.64336397474447,
+158.7230030888394,80.7873473959874,
+158.81899203633466,80.97932529097797,
+158.96297545757758,81.07531423847325,
+159.01096993132523,81.12330871222089,
+159.1069588788205,81.21929765971618,
+159.25094230006346,81.31528660721146,
+159.39492572130638,81.41127555470675,
+159.5389091425493,81.50726450220203,
+159.58690361629695,81.50726450220203,
+159.73088703753987,81.55525897594967,
+159.97085940627807,81.55525897594967,
+160.114842827521,81.55525897594967,
+160.25882624876394,81.55525897594967,
+160.40280967000686,81.55525897594967,
+160.49879861750213,81.45927002845438,
+160.64278203874505,81.41127555470675,
+160.73877098624035,81.3632810809591,
+160.83475993373563,81.26729213346381,
+160.97874335497855,81.17130318596854,
+161.07473230247385,81.07531423847325,
+161.21871572371677,80.93133081723032,
+161.31470467121204,80.7873473959874,
+161.41069361870734,80.59536950099682,
+161.458688092455,80.4513860797539,
+161.458688092455,80.30740265851098,
+161.458688092455,80.16341923726804,
+161.41069361870734,79.97144134227749,
+161.3626991449597,79.77946344728691,
+161.21871572371677,79.63548002604398,
+161.17072124996912,79.5394910785487,
+161.14013590842404,79.53154081927208,
+161.12732293058548,79.51872784143352,
+161.11450995274694,79.50591486359497,
+161.08888399706981,79.48028890791785,
+161.06966453031197,79.44825646332146,
+161.0376320857156,79.41622401872506,
+160.99278666328064,79.37778508520938,
+160.95434772976495,79.3393461516937,
+160.90309581841072,79.29450072925876,
+160.83903092921793,79.24965530682381,
+160.80059199570226,79.21121637330813,
+160.76855955110585,79.18559041763102,
+160.73652710650947,79.1599644619539,
+160.6980881729938,79.12793201735751,
+160.6660557283974,79.1023060616804,
+160.62761679488173,79.08308659492255,
+160.58917786136607,79.05746063924543,
+160.56355190568894,79.0382411724876,
+160.53151946109253,79.02542819464904,
+160.49948701649615,79.0062087278912,
+160.47386106081902,78.98698926113336,
+160.44823510514192,78.96776979437553,
+160.42901563838407,78.95495681653698,
+160.40979617162625,78.94214383869841,
+160.3969831937877,78.93573734977913,
+160.38417021594913,78.92933086085985,
+160.26244692648282,78.87167246058634,
+],
+[
+187.4558027398975,70.94275368979157,
+187.30411650468645,70.94275368979157,
+186.84905779905333,70.79106745458053,
+186.54568532863124,70.63938121936948,
+186.3939990934202,70.63938121936948,
+186.09062662299812,70.79106745458053,
+185.93894038778708,70.94275368979157,
+185.48388168215394,70.94275368979157,
+185.02882297652081,71.0944399250026,
+184.5737642708877,71.24612616021365,
+184.11870556525454,71.3978123954247,
+183.5119606244104,71.54949863063574,
+182.75352944835518,71.85287110105783,
+182.29847074272203,72.00455733626886,
+181.69172580187788,72.1562435714799,
+181.0849808610337,72.30792980669095,
+180.93329462582264,72.459616041902,
+180.7816083906116,72.459616041902,
+180.7816083906116,72.76298851232409,
+180.7816083906116,73.06636098274616,
+180.7816083906116,73.36973345316825,
+180.62992215540058,73.82479215880139,
+180.47823592018952,74.12816462922346,
+180.3265496849785,74.27985086443451,
+180.3265496849785,74.5832233348566,
+180.17486344976743,74.88659580527869,
+180.0231772145564,75.34165451091181,
+180.0231772145564,75.49334074612285,
+179.87149097934537,75.94839945175599,
+179.87149097934537,76.40345815738911,
+179.87149097934537,76.85851686302225,
+179.87149097934537,77.31357556865537,
+179.87149097934537,77.7686342742885,
+179.87149097934537,78.22369297992162,
+179.87149097934537,78.52706545034371,
+180.0231772145564,78.98212415597685,
+180.3265496849785,79.43718286160997,
+180.93329462582264,80.04392780245415,
+181.54003956666682,80.49898650808727,
+182.146784507511,80.65067274329832,
+182.9052156835662,80.65067274329832,
+183.81533309483248,80.80235897850936,
+184.5737642708877,80.9540452137204,
+185.3321954469429,81.2574176841425,
+186.24231285820915,81.56079015456457,
+187.15243026947542,81.86416262498666,
+187.91086144553063,82.0158488601977,
+188.36592015116375,82.16753509540875,
+189.12435132721896,82.47090756583083,
+189.42772379764105,82.47090756583083,
+189.73109626806314,82.47090756583083,
+190.33784120890732,82.16753509540875,
+190.9445861497515,81.71247638977562,
+191.7030173258067,81.2574176841425,
+192.15807603143983,80.80235897850936,
+192.61313473707295,80.1956140376652,
+193.21987967791713,79.28549662639892,
+193.82662461876131,78.52706545034371,
+194.28168332439444,77.92032050949955,
+194.43336955960547,77.31357556865537,
+194.43336955960547,76.7068306278112,
+194.43336955960547,76.25177192217807,
+194.43336955960547,75.6450269813339,
+194.28168332439444,75.03828204048973,
+194.1299970891834,74.27985086443451,
+193.97831085397235,73.97647839401243,
+193.52325214833922,73.5214196883793,
+193.37156591312817,73.36973345316825,
+193.0681934427061,72.91467474753513,
+192.61313473707295,72.61130227711304,
+192.15807603143983,72.30792980669095,
+191.7030173258067,72.00455733626886,
+191.09627238496253,71.70118486584678,
+190.33784120890732,71.3978123954247,
+189.8827825032742,71.24612616021365,
+188.97266509200793,71.0944399250026,
+188.36592015116375,70.94275368979157,
+187.45801030017282,70.94050040222483,
+],
+[
+201.5420552799393,54.071237643113356,
+201.18690074699668,53.893660376642046,
+200.65416894758275,53.804871743406395,
+199.94385988169753,53.627294476935084,
+199.14476218257664,53.449717210463774,
+198.16808721698442,53.18335131075681,
+197.28020088462787,53.0057740442855,
+196.83625771844962,52.82819677781419,
+196.481103185507,52.82819677781419,
+196.30352591903568,52.65061951134288,
+196.03716001932872,52.47304224487158,
+195.85958275285742,52.38425361163592,
+195.59321685315047,52.38425361163592,
+195.23806232020783,52.29546497840027,
+195.06048505373653,52.20667634516461,
+194.61654188755824,52.20667634516461,
+194.17259872137998,52.29546497840027,
+193.28471238902344,52.56183087810723,
+192.84076922284515,52.65061951134288,
+192.30803742343124,52.82819677781419,
+191.9528828904886,53.094562677521154,
+191.68651699078166,53.36092857722812,
+191.4201510910747,53.538505843699426,
+191.15378519136772,53.9824490098777,
+190.9762079248964,54.24881490958467,
+190.7986306584251,54.51518080929163,
+190.53226475871816,54.87033534223425,
+190.26589885901117,55.22548987517686,
+190.08832159253987,55.58064440811948,
+189.82195569283292,55.9357989410621,
+189.6443784263616,56.379742107240375,
+189.46680115989028,56.9124739066543,
+189.20043526018333,57.26762843959692,
+188.93406936047637,57.71157160577519,
+188.75649209400507,58.06672613871781,
+188.49012619429809,58.599457938131735,
+188.31254892782678,59.13218973754566,
+188.13497166135548,59.48734427048828,
+188.04618302811983,59.8424988034309,
+187.86860576164852,60.28644196960917,
+187.6910284951772,60.641596502551785,
+187.42466259547024,60.996751035494405,
+187.24708532899893,61.26311693520137,
+187.15829669576328,61.529482834908336,
+187.06950806252763,61.61827146814399,
+186.98071942929198,61.7958487346153,
+186.8919307960563,61.88463736785095,
+186.8919307960563,62.15100326755791,
+186.8919307960563,62.41736916726488,
+186.98071942929198,62.59494643373618,
+186.98071942929198,62.950100966678804,
+187.15829669576328,63.305255499621424,
+187.15829669576328,63.66041003256404,
+186.98071942929198,64.10435319874232,
+186.98071942929198,64.45950773168494,
+187.06950806252763,64.81466226462754,
+187.15829669576328,65.08102816433451,
+187.24708532899893,65.34739406404148,
+187.3358739622346,65.61375996374844,
+187.42466259547024,66.14649176316236,
+187.60223986194154,66.6792235625763,
+187.6910284951772,67.12316672875457,
+187.86860576164852,67.56710989493284,
+188.13497166135548,67.92226442787546,
+188.22376029459113,68.45499622728939,
+188.40133756106243,68.89893939346766,
+188.49012619429809,69.07651665993896,
+188.75649209400507,69.34288255964593,
+188.93406936047637,69.60924845935288,
+189.20043526018333,69.7868257258242,
+189.37801252665463,70.14198025876682,
+189.6443784263616,70.40834615847378,
+189.91074432606857,70.5859234249451,
+190.08832159253987,70.7635006914164,
+190.35468749224682,70.9410779578877,
+190.53226475871816,71.02986659112337,
+192.3968260566669,72.00654155671556,
+192.66319195637385,72.09533018995121,
+192.9295578560808,72.27290745642253,
+193.1959237557878,72.36169608965818,
+193.3735010222591,72.45048472289383,
+193.63986692196605,72.53927335612948,
+193.90623282167303,72.62806198936514,
+194.26138735461564,72.7168506226008,
+194.5277532543226,72.80563925583645,
+194.88290778726522,72.8944278890721,
+195.14927368697218,72.98321652230776,
+195.41563958667913,73.07200515554341,
+195.77079411962177,73.16079378877907,
+196.30352591903568,73.33837105525038,
+196.6586804519783,73.42715968848603,
+197.01383498492092,73.60473695495735,
+197.36898951786355,73.693525588193,
+197.6353554175705,73.78231422142865,
+197.90172131727746,73.8711028546643,
+198.07929858374877,73.8711028546643,
+198.2568758502201,73.95989148789997,
+198.789607649634,73.95989148789997,
+199.14476218257664,74.04868012113562,
+199.4111280822836,74.04868012113562,
+199.7662826152262,74.04868012113562,
+199.94385988169753,74.04868012113562,
+200.2102257814045,73.95989148789997,
+200.65416894758275,73.8711028546643,
+200.92053484728973,73.78231422142865,
+201.18690074699668,73.693525588193,
+201.45326664670364,73.60473695495735,
+201.71963254641062,73.42715968848603,
+201.89720981288193,73.33837105525038,
+202.16357571258888,73.16079378877907,
+202.42994161229583,73.07200515554341,
+202.69630751200282,73.07200515554341,
+202.96267341170977,72.98321652230776,
+203.14025067818108,72.8944278890721,
+203.40661657788806,72.80563925583645,
+203.672982477595,72.62806198936514,
+204.02813701053762,72.45048472289383,
+204.38329154348025,72.27290745642253,
+204.6496574431872,72.09533018995121,
+204.91602334289416,72.00654155671556,
+205.2711778758368,71.74017565700859,
+205.6263324087794,71.56259839053729,
+206.0702755749577,71.29623249083032,
+206.33664147466465,71.11865522435902,
+206.69179600760725,70.9410779578877,
+207.0469505405499,70.7635006914164,
+207.4021050734925,70.49713479170943,
+207.66847097319945,70.31955752523812,
+208.02362550614208,70.05319162553116,
+208.28999140584904,69.9644029922955,
+208.3787800390847,69.7868257258242,
+208.46756867232034,69.69803709258855,
+209.5582438634624,69.03778582721324,
+209.7160903226664,68.87993936800925,
+210.03178324107438,68.56424644960126,
+210.34747615948234,68.40639999039726,
+210.50532261868634,68.24855353119327,
+210.66316907789033,67.93286061278529,
+210.97886199629832,67.6171676943773,
+210.97886199629832,67.30147477596931,
+210.97886199629832,66.98578185756134,
+211.13670845550232,66.82793539835734,
+211.13670845550232,66.51224247994935,
+211.13670845550232,66.35439602074536,
+211.2945549147063,65.88085664313338,
+211.4524013739103,65.5651637247254,
+211.6102478331143,64.93377788790943,
+211.6102478331143,64.46023851029744,
+211.6102478331143,64.14454559188945,
+211.4524013739103,63.51315975507349,
+211.4524013739103,63.197466836665505,
+211.4524013739103,62.881773918257515,
+211.13670845550232,62.40823454064554,
+210.97886199629832,62.092541622237555,
+210.66316907789033,61.93469516303356,
+210.18962970027835,61.30330932621759,
+210.03178324107438,60.987616407809604,
+209.7160903226664,60.67192348940162,
+209.4003974042584,60.198384111789636,
+209.2425509450544,59.72484473417766,
+209.0847044858504,59.409151815769675,
+209.0847044858504,59.09345889736169,
+208.9268580266464,58.7777659789537,
+208.76901156744242,58.304226601341725,
+208.61116510823842,57.98853368293374,
+208.29547218983043,56.88360846850579,
+208.29547218983043,56.725762009301796,
+208.45331864903443,56.25222263168982,
+208.45331864903443,56.09437617248582,
+208.29547218983043,56.09437617248582,
+208.13762573062644,55.936529713281836,
+207.97977927142244,55.936529713281836,
+207.3483934346065,55.620836794873846,
+206.8748540569945,55.620836794873846,
+206.55916113858652,55.46299033566986,
+206.40131467938252,55.46299033566986,
+206.08562176097453,55.46299033566986,
+205.45423592415858,55.30514387646586,
+204.9806965465466,55.14729741726187,
+204.6650036281386,54.98945095805787,
+204.5071571689346,54.98945095805787,
+204.19146425052662,54.831604498853885,
+203.71792487291467,54.831604498853885,
+203.24438549530268,54.5159115804459,
+202.9286925768947,54.35806512124191,
+201.5465094146875,54.07285535127044,
+],
+[
+201.1153727258901,74.2922522101235,
+201.0265840921439,74.38104084386968,
+200.84900682465152,74.46982947761587,
+200.67142955715914,74.64740674510826,
+200.40506365592057,74.82498401260062,
+200.2274863884282,75.002561280093,
+199.87233185344343,75.18013854758539,
+199.60596595220488,75.44650444882396,
+199.07323414972774,75.80165898380871,
+198.80686824848917,75.97923625130109,
+198.4517137135044,76.24560215253966,
+198.18534781226583,76.42317942003204,
+197.9189819110273,76.51196805377822,
+197.7414046435349,76.6895453212706,
+197.38625010855014,76.86712258876298,
+197.11988420731157,77.04469985625536,
+196.853518306073,77.31106575749394,
+196.7647296723268,77.39985439124011,
+196.49836377108824,77.5774316587325,
+196.32078650359585,77.93258619371726,
+196.0544206023573,78.3765293624482,
+196.0544206023573,78.82047253117915,
+196.0544206023573,79.1756270661639,
+196.0544206023573,79.44199296740247,
+196.0544206023573,79.70835886864104,
+196.0544206023573,79.88593613613342,
+196.0544206023573,80.15230203737198,
+196.0544206023573,80.41866793861055,
+196.0544206023573,80.68503383984913,
+196.14320923610347,80.95139974108768,
+196.23199786984966,81.21776564232626,
+196.32078650359585,81.48413154356483,
+196.49836377108824,81.83928607854958,
+196.58715240483443,82.28322924728053,
+196.67594103858062,82.72717241601147,
+196.7647296723268,82.99353831725004,
+197.03109557356538,83.52627011972717,
+197.29746147480395,84.05900192220432,
+197.47503874229633,84.50294509093526,
+197.65261600978872,85.0356768934124,
+198.09655917851964,85.74598596338191,
+198.27413644601202,86.36750639960523,
+198.4517137135044,86.98902683582855,
+198.62929098099679,87.61054727205189,
+198.80686824848917,88.3208563420214,
+198.98444551598155,88.85358814449853,
+199.16202278347393,89.29753131322948,
+199.4283886847125,89.65268584821423,
+199.69475458595105,90.09662901694519,
+200.31627502217438,90.27420628443755,
+200.84900682465152,90.36299491818374,
+201.47052726087483,90.62936081942232,
+202.18083633084436,90.62936081942232,
+202.97993403456007,90.62936081942232,
+203.5126658370372,90.54057218567613,
+203.77903173827576,90.62936081942232,
+204.22297490700672,90.71814945316851,
+204.4893408082453,90.8069380869147,
+204.75570670948386,90.98451535440708,
+204.9332839769762,91.16209262189945,
+205.1108612444686,91.33966988939183,
+205.19964987821479,91.42845852313802,
+205.1108612444686,91.51724715688421,
+204.91355316464302,92.26701784611389,
+204.91355316464302,92.58271076625819,
+205.07139962471518,93.52978952669108,
+205.07139962471518,93.84548244683538,
+205.22924608478732,94.00332890690753,
+205.22924608478732,94.16117536697968,
+205.38709254485948,94.31902182705181,
+205.70278546500376,94.47686828712396,
+206.01847838514806,94.63471474719611,
+206.33417130529236,94.79256120726826,
+206.64986422543666,94.79256120726826,
+207.1234036056531,94.79256120726826,
+207.91263590601386,94.47686828712396,
+208.85971466644673,94.16117536697968,
+209.3332540466632,93.84548244683538,
+209.64894696680747,93.68763598676323,
+210.12248634702394,93.52978952669108,
+210.59602572724037,93.05625014647462,
+211.22741156752897,92.58271076625819,
+211.7009509477454,92.26701784611389,
+212.0166438678897,91.95132492596959,
+212.17449032796188,91.63563200582529,
+212.332336788034,91.16209262560885,
+212.332336788034,90.6885532453924,
+212.49018324810615,90.21501386517596,
+212.6480297081783,89.74147448495951,
+212.9637226283226,89.42578156481521,
+213.27941554846691,89.11008864467091,
+213.59510846861122,88.79439572452662,
+213.75295492868335,88.47870280438232,
+214.06864784882765,88.32085634431017,
+214.2264943088998,88.16300988423802,
+214.5421872290441,88.00516342416587,
+214.70003368911625,88.00516342416587,
+215.1735730693327,88.16300988423802,
+215.8049589096213,88.47870280438232,
+216.43634474990986,88.95224218459876,
+216.75203767005416,89.11008864467091,
+217.38342351034277,89.26793510474306,
+217.69911643048707,89.42578156481521,
+218.1726558107035,89.42578156481521,
+218.64619519091997,89.58362802488736,
+219.4354274912807,89.58362802488736,
+219.90896687149714,89.58362802488736,
+220.69819917185788,89.58362802488736,
+221.17173855207434,89.58362802488736,
+221.48743147221865,89.42578156481521,
+221.64527793229078,89.42578156481521,
+221.80312439236292,89.42578156481521,
+221.96097085243508,89.42578156481521,
+222.27666377257938,89.11008864467091,
+222.59235669272368,88.95224218459876,
+222.75020315279582,88.63654926445447,
+222.90804961286798,88.32085634431017,
+223.06589607294012,88.00516342416587,
+223.38158899308442,87.53162404394944,
+223.53943545315656,87.21593112380513,
+223.69728191322872,86.90023820366083,
+223.69728191322872,86.58454528351653,
+223.85512837330086,86.1110059033001,
+224.01297483337302,85.63746652308365,
+224.01297483337302,85.1639271428672,
+224.32866775351732,84.84823422272291,
+224.48651421358946,84.37469484250646,
+224.48651421358946,83.90115546229,
+224.48651421358946,83.42761608207357,
+224.48651421358946,82.95407670185712,
+224.48651421358946,82.32269086156852,
+224.48651421358946,81.84915148135208,
+224.32866775351732,81.37561210113563,
+224.32866775351732,80.9020727209192,
+224.17082129344516,80.42853334070274,
+224.01297483337302,79.79714750041414,
+223.69728191322872,79.3236081201977,
+223.38158899308442,78.6922222799091,
+223.22374253301226,78.06083643962052,
+223.06589607294012,77.27160413925976,
+222.90804961286798,76.64021829897118,
+222.59235669272368,75.85098599861043,
+222.43451023265152,75.69313953853828,
+222.11881731250722,75.37744661839398,
+221.80312439236292,75.06175369824969,
+221.64527793229078,74.74606077810539,
+221.32958501214648,74.27252139788894,
+220.85604563193004,73.64113555760035,
+220.54035271178574,73.00974971731175,
+220.54035271178574,72.53621033709531,
+220.69819917185788,72.06267095687886,
+220.69819917185788,71.43128511659026,
+220.69819917185788,70.95774573637382,
+220.69819917185788,70.48420635615737,
+220.0668133315693,69.85282051586879,
+219.4354274912807,69.22143467558018,
+218.96188811106424,68.74789529536375,
+218.33050227077567,68.43220237521945,
+218.1726558107035,68.43220237521945,
+217.8569628905592,68.43220237521945,
+216.90988413012633,68.59004883529158,
+216.59419120998203,68.74789529536375,
+216.27849828983773,68.90574175543588,
+215.96280536969343,69.06358821550803,
+215.64711244954913,69.22143467558018,
+215.33141952940483,69.53712759572448,
+214.70003368911625,69.69497405579664,
+214.5421872290441,69.85282051586879,
+214.38434076897195,69.85282051586879,
+214.06864784882765,69.85282051586879,
+213.27941554846691,69.69497405579664,
+212.6480297081783,69.53712759572448,
+212.0166438678897,69.37928113565233,
+211.54310448767328,69.37928113565233,
+211.22741156752897,69.37928113565233,
+210.91171864738467,69.37928113565233,
+210.59602572724037,69.37928113565233,
+209.96463988695177,69.53712759572448,
+209.64894696680747,69.53712759572448,
+209.3332540466632,69.69497405579664,
+209.0175611265189,69.85282051586879,
+208.85971466644673,70.01066697594092,
+208.85971466644673,70.16851343601309,
+208.54402174630243,70.32635989608522,
+208.070482366086,70.64205281622952,
+207.7547894459417,70.95774573637382,
+207.28125006572526,71.27343865651812,
+206.80771068550882,71.43128511659026,
+206.33417130529236,71.74697803673456,
+205.70278546500376,72.22051741695101,
+205.54493900493162,72.37836387702316,
+201.11457006136988,74.28908194304574,
+],
+[
+236.99019488440752,66.64055193477157,
+236.7238289811046,66.64055193477157,
+236.2798858089331,66.72934056920587,
+236.10230854006448,66.81812920364017,
+236.01351990563018,66.99570647250877,
+235.74715400232728,67.08449510694308,
+235.48078809902438,67.17328374137738,
+235.3032108301558,67.26207237581168,
+234.85926765798428,67.43964964468029,
+234.59290175468138,67.52843827911458,
+234.32653585137845,67.61722691354889,
+234.06016994807555,67.70601554798318,
+233.61622677590404,67.7948041824175,
+233.17228360373255,67.88359281685179,
+232.72834043156104,68.06117008572039,
+232.46197452825814,68.1499587201547,
+232.19560862495524,68.238747354589,
+231.92924272165232,68.4163246234576,
+231.66287681834942,68.5939018923262,
+231.39651091504652,68.7714791611948,
+231.2189336461779,68.94905643006341,
+231.0413563773093,69.2154223333663,
+230.86377910844072,69.57057687110351,
+230.6862018395721,69.83694277440642,
+230.50862457070352,70.19209731214363,
+230.2422586674006,70.54725184988084,
+229.9758927640977,71.07998365648663,
+229.7983154952291,71.43513819422384,
+229.6207382263605,71.79029273196105,
+229.53194959192618,72.14544726969825,
+229.3543723230576,72.50060180743546,
+229.26558368862328,72.85575634517267,
+229.26558368862328,73.21091088290987,
+229.26558368862328,73.47727678621277,
+229.26558368862328,73.83243132394998,
+229.4431609574919,74.27637449612149,
+229.6207382263605,74.6315290338587,
+229.7983154952291,74.8978949371616,
+229.9758927640977,75.2530494748988,
+230.064681398532,75.51941537820171,
+230.2422586674006,75.96335855037321,
+230.2422586674006,76.14093581924182,
+230.4198359362692,76.31851308811042,
+230.5974132051378,76.49609035697902,
+230.86377910844072,76.85124489471623,
+231.28004432744902,77.21050999201655,
+231.54641023128465,77.34369294393439,
+232.27891646683267,77.87642475160565,
+232.94483122642174,78.40915655927692,
+233.21119713025737,78.74211393907147,
+233.54415451005192,79.00847984290711,
+233.74392893792864,79.20825427078383,
+234.21006926964102,79.54121165057838,
+234.7428010773123,79.94076050633183,
+235.34212436094248,80.20712641016746,
+235.87485616861375,80.27371788612638,
+236.27440502436718,80.34030936208528,
+236.74054535607956,80.4734923140031,
+237.140094211833,80.4734923140031,
+237.47305159162755,80.4734923140031,
+237.6728260195043,80.34030936208528,
+237.93919192333993,80.20712641016746,
+238.27214930313446,80.00735198229074,
+238.4719237310112,79.87416903037293,
+238.605106682929,79.67439460249619,
+238.80488111080575,79.54121165057838,
+239.00465553868247,79.54121165057838,
+239.2044299665592,79.54121165057838,
+239.47079587039482,79.67439460249619,
+239.80375325018937,79.74098607845511,
+240.070119154025,79.87416903037293,
+240.33648505786064,80.07394345824964,
+240.60285096169628,80.07394345824964,
+240.8692168655319,80.00735198229074,
+241.06899129340866,79.80757755441401,
+241.3353571972443,79.60780312653729,
+241.60172310107993,79.40802869866056,
+241.93468048087448,79.14166279482492,
+242.3342293366279,78.80870541503037,
+242.73377819238138,78.54233951119474,
+243.13332704813482,78.20938213140019,
+243.46628442792937,77.94301622756456,
+243.732650331765,77.74324179968784,
+244.26538213943627,77.41028441989329,
+244.5317480432719,77.21050999201655,
+244.86470542306645,77.01073556413984,
+245.06447985094317,76.8109611362631,
+245.39743723073772,76.54459523242747,
+245.73039461053227,76.34482080455075,
+246.12994346628574,75.87868047283838,
+246.39630937012137,75.67890604496165,
+246.662675273957,75.61231456900275,
+246.86244970183373,75.47913161708493,
+247.06222412971044,75.47913161708493,
+247.395181509505,75.47913161708493,
+247.66154741334063,75.47913161708493,
+247.86132184121738,75.41254014112602,
+248.0610962690941,75.07958276133147,
+248.2608706969708,74.87980833345475,
+248.39405364888864,74.4802594777013,
+248.52723660080645,74.01411914598893,
+248.66041955272428,73.48138733831766,
+248.66041955272428,73.14842995852311,
+248.66041955272428,72.74888110276966,
+248.66041955272428,72.41592372297511,
+248.66041955272428,72.08296634318057,
+248.39405364888864,71.6168260114682,
+248.32746217292973,71.35046010763257,
+248.2608706969708,71.01750272783802,
+248.0610962690941,70.75113682400239,
+247.86132184121738,70.48477092016675,
+247.66154741334063,70.21840501633112,
+247.4617729854639,70.01863058845439,
+246.86244970183373,69.61908173270093,
+246.06335199032682,69.3527158288653,
+245.46402870669664,69.21953287694748,
+245.06447985094317,69.01975844907075,
+244.5317480432719,68.75339254523512,
+243.93242475964172,68.55361811735838,
+243.53287590388828,68.35384368948166,
+243.0667355721759,68.15406926160493,
+242.66718671642246,68.02088630968711,
+242.1344549087512,67.75452040585148,
+241.6683145770388,67.42156302605693,
+241.20217424532646,67.1551971222213,
+240.6694424376552,66.82223974242676,
+240.46966800977847,66.68905679050894,
+240.26989358190173,66.62246531455003,
+240.070119154025,66.55587383859111,
+239.80375325018937,66.48928236263221,
+239.47079587039482,66.48928236263221,
+239.0712470146414,66.48928236263221,
+238.67169815888792,66.48928236263221,
+238.33874077909337,66.48928236263221,
+238.13896635121665,66.48928236263221,
+238.07237487525774,66.48928236263221,
+238.00578339929882,66.48928236263221,
+237.93919192333993,66.48928236263221,
+236.99377504943058,66.64058449501309,
+],
+[
+230.55945179761508,82.98626736330863,
+230.44106695108115,82.63111282370686,
+230.32268210454723,82.51272797717293,
+230.2042972580133,82.39434313063902,
+230.0859124114794,82.27595828410509,
+229.84914271841154,82.03918859103725,
+229.6123730253437,82.03918859103725,
+229.138833639208,81.92080374450332,
+228.90206394614017,81.92080374450332,
+228.5469094065384,81.92080374450332,
+228.0733700204027,82.03918859103725,
+227.71821548080095,82.03918859103725,
+227.24467609466524,82.03918859103725,
+226.88952155506348,82.03918859103725,
+226.53436701546173,82.03918859103725,
+226.17921247585994,82.27595828410509,
+225.9424427827921,82.39434313063902,
+225.58728824319033,82.63111282370686,
+225.4689033966564,82.8678825167747,
+225.3505185501225,83.34142190291038,
+225.23213370358857,83.57819159597824,
+225.11374885705465,84.05173098211392,
+224.8769791639868,84.76204006131746,
+224.7585943174529,85.35396429398708,
+224.64020947091896,85.70911883358885,
+224.4034397778511,86.0642733731906,
+224.28505493131718,86.5378127593263,
+224.04828523824935,87.12973699199591,
+223.8115155451815,87.48489153159768,
+223.57474585211367,87.84004607119944,
+223.45636100557974,88.19520061080121,
+223.21959131251188,88.6687399969369,
+223.10120646597795,89.02389453653866,
+222.86443677291012,89.37904907614043,
+222.7460519263762,89.7342036157422,
+222.62766707984227,89.97097330881004,
+222.50928223330834,90.32612784841182,
+222.39089738677444,90.56289754147966,
+222.2725125402405,90.91805208108143,
+222.2725125402405,91.39159146721711,
+222.15412769370658,91.86513085335281,
+222.03574284717266,92.3386702394885,
+222.03574284717266,92.69382477909026,
+222.03574284717266,93.16736416522595,
+222.03574284717266,93.75928839789556,
+222.03574284717266,94.35121263056517,
+222.03574284717266,94.94313686323478,
+222.03574284717266,95.41667624937048,
+222.03574284717266,95.89021563550617,
+222.2725125402405,96.6005247147097,
+222.50928223330834,97.19244894737932,
+222.98282161944405,97.54760348698109,
+223.69313069864756,98.25791256618461,
+224.4034397778511,98.84983679885423,
+225.23213370358857,99.08660649192208,
+225.70567308972426,99.44176103152384,
+226.29759732239387,99.91530041765954,
+226.65275186199563,100.38883980379522,
+227.12629124813134,100.74399434339699,
+227.59983063426702,101.09914888299876,
+227.71821548080095,101.3359185760666,
+228.0733700204027,101.80945796220229,
+228.66529425307232,102.04622765527014,
+229.25721848574193,102.16461250180406,
+229.6123730253437,102.28299734833799,
+230.44106695108115,102.4013821948719,
+230.91460633721684,102.4013821948719,
+231.1513760302847,102.4013821948719,
+231.50653056988645,102.4013821948719,
+231.86168510948823,102.75653673447367,
+232.45360934215785,103.23007612060937,
+232.57199418869175,103.58523066021112,
+232.92714872829353,104.05877004634682,
+233.16391842136136,104.41392458594859,
+233.51907296096314,104.76907912555035,
+233.8742275005649,105.12423366515212,
+234.22938204016668,105.71615789782173,
+234.70292142630237,106.30808213049134,
+235.05807596590412,106.66323667009311,
+235.29484565897198,106.90000636316095,
+235.8867698916416,107.25516090276273,
+236.24192443124335,107.37354574929665,
+236.83384866391296,107.49193059583057,
+237.5441577431165,107.6103154423645,
+238.1360819757861,107.6103154423645,
+238.72800620845572,107.37354574929665,
+238.96477590152358,106.78162151662704,
+239.08316074805748,106.0713124374235,
+239.43831528765926,105.12423366515212,
+239.6750849807271,104.5323094324825,
+239.79346982726102,104.05877004634682,
+239.79346982726102,103.70361550674505,
+239.79346982726102,103.23007612060937,
+239.6750849807271,102.75653673447367,
+239.5567001341932,102.28299734833799,
+239.43831528765926,102.04622765527014,
+239.31993044112534,101.80945796220229,
+239.08316074805748,101.3359185760666,
+238.72800620845572,100.98076403646483,
+238.6096213619218,100.50722465032915,
+238.49123651538787,100.03368526419345,
+238.37285166885397,99.6785307245917,
+238.37285166885397,99.204991338456,
+238.37285166885397,98.73145195232031,
+238.49123651538787,98.25791256618461,
+238.6096213619218,97.90275802658286,
+238.72800620845572,97.54760348698109,
+238.84639105498965,97.19244894737932,
+239.08316074805748,96.95567925431148,
+239.31993044112534,96.83729440777755,
+239.5567001341932,96.6005247147097,
+239.79346982726102,96.48213986817578,
+240.03023952032888,96.36375502164186,
+240.2670092133967,96.24537017510794,
+240.6221637529985,96.24537017510794,
+240.85893344606632,96.12698532857401,
+240.97731829260024,96.12698532857401,
+241.2140879856681,96.12698532857401,
+241.45085767873593,96.0086004820401,
+241.56924252526986,96.0086004820401,
+241.68762737180379,96.0086004820401,
+241.8060122183377,95.89021563550617,
+241.8060122183377,95.41667624937048,
+241.8060122183377,95.06152170976871,
+241.8060122183377,94.82475201670087,
+241.8060122183377,94.35121263056517,
+241.8060122183377,93.87767324442949,
+241.92439706487164,93.4041338582938,
+241.92439706487164,93.04897931869203,
+242.04278191140554,92.45705508602242,
+242.16116675793947,92.22028539295458,
+242.16116675793947,91.74674600681888,
+242.16116675793947,91.39159146721711,
+242.16116675793947,90.91805208108143,
+242.16116675793947,90.32612784841182,
+241.92439706487164,89.7342036157422,
+241.92439706487164,89.49743392267436,
+241.8060122183377,89.02389453653866,
+241.45085767873593,88.6687399969369,
+241.2140879856681,88.31358545733514,
+240.74054859953242,87.95843091773337,
+240.38539405993063,87.6032763781316,
+240.03023952032888,87.36650668506375,
+239.6750849807271,87.12973699199591,
+239.31993044112534,87.12973699199591,
+238.72800620845572,87.12973699199591,
+238.01769712925218,87.01135214546198,
+237.30738805004864,86.77458245239414,
+236.9522335104469,86.65619760586021,
+236.4786941243112,86.5378127593263,
+236.00515473817552,86.41942791279237,
+235.4132305055059,86.0642733731906,
+234.8213062728363,85.82750368012276,
+234.22938204016668,85.47234914052099,
+233.40068811442922,84.9988097543853,
+232.57199418869175,84.52527036824961,
+231.62491541642038,84.05173098211392,
+231.03299118375077,83.34142190291038,
+230.5586863288634,82.97490233101857,
+],
+[
+241.8525666188257,96.73586447434361,
+241.7526794042131,96.635977259731,
+241.6527921896005,96.635977259731,
+241.5529049749879,96.58603365242472,
+241.40307415306899,96.58603365242472,
+241.3531305457627,96.58603365242472,
+241.2032997238438,96.53609004511841,
+241.0534689019249,96.53609004511841,
+240.90363808000598,96.53609004511841,
+240.80375086539337,96.53609004511841,
+240.75380725808708,96.58603365242472,
+240.60397643616818,96.58603365242472,
+240.50408922155557,96.635977259731,
+240.35425839963668,96.73586447434361,
+240.20442757771778,96.73586447434361,
+240.10454036310517,96.78580808164992,
+239.90476593387996,96.83575168895622,
+239.75493511196106,96.93563890356882,
+239.70499150465474,97.03552611818142,
+239.55516068273585,97.08546972548773,
+239.45527346812324,97.18535694010032,
+239.45527346812324,97.33518776201923,
+239.35538625351066,97.43507497663182,
+239.30544264620434,97.53496219124443,
+239.20555543159173,97.73473662046963,
+239.10566821697915,97.88456744238854,
+239.05572460967284,98.08434187161374,
+238.95583739506023,98.18422908622635,
+238.95583739506023,98.33405990814525,
+238.85595018044765,98.53383433737045,
+238.85595018044765,98.63372155198306,
+238.80600657314133,98.88343958851456,
+238.75606296583504,99.08321401773978,
+238.75606296583504,99.28298844696498,
+238.75606296583504,99.48276287619018,
+238.75606296583504,99.68253730541538,
+238.85595018044765,99.83236812733429,
+238.85595018044765,99.98219894925319,
+239.00578100236655,100.1320297711721,
+239.10566821697915,100.281860593091,
+239.30544264620434,100.43169141500991,
+239.50521707542956,100.5815222369288,
+239.70499150465474,100.68140945154141,
+239.95470954118628,100.73135305884772,
+240.20442757771778,100.83124027346031,
+240.45414561424928,100.83124027346031,
+240.60397643616818,100.88118388076661,
+240.80375086539337,100.93112748807292,
+241.15335611653748,100.88118388076661,
+241.4530177603753,100.83124027346031,
+241.6527921896005,100.73135305884772,
+241.9524538334383,100.5315786296225,
+242.30205908458242,100.3318042003973,
+242.80149515764543,100.1320297711721,
+243.00126958687065,99.8823117346406,
+243.10115680148323,99.73248091272168,
+243.25098762340215,99.48276287619018,
+243.30093123070844,99.28298844696498,
+243.30093123070844,99.08321401773978,
+243.35087483801473,98.78355237390197,
+243.20104401609584,98.48389073006416,
+243.10115680148323,98.28411630083895,
+242.90138237225804,98.03439826430744,
+242.80149515764543,97.88456744238854,
+242.65166433572654,97.68479301316334,
+242.5018335138076,97.43507497663182,
+241.85245383148262,96.74190318507242,
+],
+[
+171.62116879415836,36.95773490120829,
+171.54917708477876,36.95773490120829,
+171.47718537539916,36.95773490120829,
+171.36919781132974,36.95773490120829,
+171.26121024726035,36.92173904651849,
+171.15322268319093,36.92173904651849,
+170.9732434097419,36.95773490120829,
+170.7932641362929,36.9937307558981,
+170.64928071753368,37.0297266105879,
+170.5412931534643,37.0297266105879,
+170.43330558939488,37.0657224652777,
+170.32531802532546,37.1017183199675,
+170.25332631594586,37.1017183199675,
+170.14533875187647,37.137714174657305,
+170.07334704249683,37.17371002934711,
+170.00135533311723,37.17371002934711,
+169.92936362373763,37.209705884036914,
+169.82137605966824,37.245701738726716,
+169.677392640909,37.28169759341652,
+169.6054009315294,37.31769344810632,
+169.49741336746,37.31769344810632,
+169.3894258033906,37.35368930279613,
+169.317434094011,37.38968515748593,
+169.20944652994157,37.38968515748593,
+169.13745482056197,37.46167686686553,
+169.06546311118237,37.53366857624514,
+168.95747554711295,37.56966443093494,
+168.92147969242316,37.56966443093494,
+168.88548383773335,37.641656140314545,
+168.84948798304356,37.677651995004354,
+168.81349212835374,37.82163541376356,
+168.74150041897414,37.89362712314317,
+168.70550456428433,37.96561883252277,
+168.63351285490472,38.07360639659218,
+168.59751700021494,38.181593960661594,
+168.52552529083533,38.2535856700412,
+168.48952943614552,38.3255773794208,
+168.48952943614552,38.36157323411061,
+168.48952943614552,38.39756908880041,
+168.48952943614552,38.505556652869814,
+168.52552529083533,38.613544216939225,
+168.52552529083533,38.721531781008636,
+168.59751700021494,38.82951934507804,
+168.59751700021494,38.93750690914745,
+168.63351285490472,39.04549447321686,
+168.63351285490472,39.117486182596465,
+168.70550456428433,39.22547374666588,
+168.74150041897414,39.29746545604548,
+168.81349212835374,39.40545302011489,
+168.88548383773335,39.47744472949449,
+168.99347140180276,39.5494364388741,
+169.10145896587215,39.621428148253706,
+169.20944652994157,39.65742400294351,
+169.3894258033906,39.69341985763331,
+169.49741336746,39.72941571232312,
+169.6054009315294,39.72941571232312,
+169.7493843502886,39.76541156701292,
+169.82137605966824,39.76541156701292,
+169.96535947842744,39.80140742170272,
+170.10934289718665,39.80140742170272,
+170.21733046125607,39.80140742170272,
+170.32531802532546,39.80140742170272,
+170.39730973470506,39.80140742170272,
+170.57728900815408,39.76541156701292,
+170.6852765722235,39.76541156701292,
+170.86525584567252,39.76541156701292,
+171.11722682850112,39.72941571232312,
+171.29720610195014,39.69341985763331,
+171.58517293946858,39.65742400294351,
+171.83714392229717,39.585432293563905,
+172.053119050436,39.513440584184295,
+172.19710246919522,39.44144887480469,
+172.48506930671363,39.33346131073528,
+172.59305687078304,39.22547374666588,
+172.70104443485246,39.189477891976075,
+172.77303614423207,39.117486182596465,
+172.84502785361167,39.009498618527054,
+172.84502785361167,38.82951934507804,
+172.91701956299127,38.649540071629026,
+172.91701956299127,38.505556652869814,
+172.91701956299127,38.289581524731,
+172.88102370830148,38.109602251281984,
+172.84502785361167,37.92962297783297,
+172.73704028954225,37.749643704383956,
+172.62905272547286,37.56966443093494,
+172.52106516140344,37.46167686686553,
+172.44907345202384,37.31769344810632,
+172.34108588795442,37.245701738726716,
+172.23309832388503,37.17371002934711,
+172.1251107598156,37.0657224652777,
+171.9811273410564,36.9937307558981,
+171.873139776987,36.95773490120829,
+171.61934087790027,36.955906985836044,
+],
+[
+86.29922209635642,108.47728507238479,
+86.1712368346292,108.5412777032484,
+85.85127368031112,108.73325559583925,
+85.72328841858389,108.9252334884301,
+85.59530315685666,108.9892261192937,
+85.53131052599305,109.24519664274817,
+85.40332526426582,109.43717453533901,
+85.33933263340221,109.62915242792985,
+85.21134737167498,109.75713768965709,
+85.08336210994774,109.8211303205207,
+84.95537684822051,109.8211303205207,
+84.8913842173569,109.8211303205207,
+84.69940632476606,109.8211303205207,
+84.50742843217522,109.75713768965709,
+84.37944317044798,109.69314505879346,
+84.18746527785714,109.50116716620262,
+84.05948001612991,109.37318190447539,
+83.9954873852663,109.18120401188455,
+83.93149475440268,108.9892261192937,
+83.93149475440268,108.86124085756647,
+83.9954873852663,108.66926296497563,
+84.05948001612991,108.47728507238479,
+84.12347264699352,108.28530717979395,
+84.18746527785714,108.15732191806671,
+84.18746527785714,107.96534402547587,
+84.18746527785714,107.83735876374864,
+84.12347264699352,107.58138824029419,
+83.9954873852663,107.32541771683972,
+83.86750212353907,107.13343982424888,
+83.67552423094823,106.87746930079442,
+83.48354633835739,106.68549140820357,
+83.35556107663015,106.55750614647636,
+83.22757581490292,106.42952088474912,
+83.03559792231208,106.42952088474912,
+82.77962739885761,106.42952088474912,
+82.58764950626677,106.55750614647636,
+82.39567161367593,106.7494840390672,
+82.13970109022148,106.87746930079442,
+81.8197379359034,107.06944719338527,
+81.49977478158533,107.19743245511249,
+81.3717895198581,107.26142508597611,
+81.17981162726726,107.38941034770335,
+81.11581899640363,107.45340297856696,
+80.92384110381279,107.58138824029419,
+80.85984847294918,107.7093735020214,
+80.79585584208556,107.96534402547587,
+80.79585584208556,108.15732191806671,
+80.73186321122195,108.34929981065756,
+80.66787058035834,108.66926296497563,
+80.66787058035834,108.9892261192937,
+80.73186321122195,109.24519664274817,
+80.73186321122195,109.50116716620262,
+80.66787058035834,109.69314505879346,
+80.73186321122195,110.01310821311154,
+80.73186321122195,110.20508610570238,
+80.85984847294918,110.33307136742961,
+81.11581899640363,110.52504926002045,
+81.30779688899449,110.65303452174768,
+81.4357821507217,110.65303452174768,
+81.62776004331255,110.71702715261131,
+81.75574530503978,110.71702715261131,
+81.94772319763062,110.71702715261131,
+82.13970109022148,110.78101978347492,
+82.2676863519487,110.97299767606576,
+82.20369372108509,110.97299767606576,
+82.33167898281232,111.1649755686566,
+82.45966424453954,111.35695346124744,
+82.6516421371304,111.48493872297468,
+82.6516421371304,111.5489313538383,
+82.77962739885761,111.67691661556552,
+82.77962739885761,111.80490187729275,
+82.90761266058485,111.99687976988359,
+83.09959055317569,112.12486503161082,
+83.22757581490292,112.38083555506529,
+83.41955370749376,112.57281344765613,
+83.41955370749376,112.63680607851974,
+83.48354633835739,112.63680607851974,
+83.547538969221,112.76479134024697,
+83.67552423094823,112.8927766019742,
+83.73951686181184,113.02076186370142,
+83.86750212353907,113.21273975629228,
+84.05948001612991,113.3407250180195,
+84.05948001612991,113.40471764888312,
+84.25145790872075,113.59669554147396,
+84.4434358013116,113.85266606492841,
+84.4434358013116,113.98065132665565,
+84.57142106303883,114.10863658838288,
+84.69940632476606,114.17262921924649,
+84.82739158649329,114.36460711183733,
+84.95537684822051,114.42859974270095,
+85.27534000253858,114.6205776352918,
+85.46731789512943,114.6205776352918,
+85.72328841858389,114.49259237356456,
+85.85127368031112,114.42859974270095,
+85.97925894203836,114.30061448097372,
+86.04325157290197,114.10863658838288,
+86.1712368346292,113.98065132665565,
+86.23522946549281,113.85266606492841,
+86.23522946549281,113.7886734340648,
+86.23522946549281,113.7246808032012,
+86.23522946549281,113.53270291061034,
+86.23522946549281,113.46871027974673,
+86.23522946549281,113.3407250180195,
+86.23522946549281,113.27673238715589,
+86.36321472722004,113.27673238715589,
+86.49119998894727,113.3407250180195,
+86.68317788153811,113.53270291061034,
+86.81116314326535,113.59669554147396,
+86.87515577412896,113.66068817233757,
+86.93914840499257,113.7246808032012,
+87.00314103585619,113.7886734340648,
+87.1311262975834,113.91665869579204,
+87.25911155931064,113.98065132665565,
+87.38709682103787,114.04464395751927,
+87.5150820827651,114.04464395751927,
+87.64306734449234,114.04464395751927,
+87.77105260621956,114.04464395751927,
+87.9630304988104,113.91665869579204,
+88.09101576053763,113.7246808032012,
+88.28299365312847,113.53270291061034,
+88.4109789148557,113.3407250180195,
+88.47497154571933,113.14874712542866,
+88.60295680744655,112.95676923283781,
+88.73094206917378,112.76479134024697,
+88.85892733090101,112.50882081679251,
+88.98691259262824,112.38083555506529,
+89.05090522349185,112.25285029333806,
+89.05090522349185,112.06087240074721,
+89.11489785435546,111.93288713901998,
+89.11489785435546,111.86889450815636,
+89.11489785435546,111.67691661556552,
+89.17889048521909,111.42094609211107,
+89.17889048521909,111.1649755686566,
+89.17889048521909,110.90900504520215,
+89.17889048521909,110.65303452174768,
+89.17889048521909,110.33307136742961,
+89.2428831160827,109.94911558224793,
+89.3068757469463,109.62915242792985,
+89.3068757469463,109.43717453533901,
+89.3068757469463,109.05321875015733,
+89.3068757469463,108.86124085756647,
+89.2428831160827,108.66926296497563,
+89.05090522349185,108.47728507238479,
+88.85892733090101,108.28530717979395,
+88.79493470003739,108.22131454893034,
+88.60295680744655,108.0933292872031,
+88.4109789148557,107.96534402547587,
+88.15500839140125,107.83735876374864,
+87.89903786794679,107.7093735020214,
+87.83504523708318,107.7093735020214,
+87.64306734449234,107.7093735020214,
+87.25911155931064,107.7093735020214,
+87.1311262975834,107.77336613288503,
+87.0671336667198,107.77336613288503,
+86.81116314326535,107.96534402547587,
+86.308609904687,108.46745286468882,
+],
+[
+86.98849457676879,99.36404745486281,
+86.68512210407141,99.36404745486281,
+86.23006339502534,99.51573369121151,
+85.77500468597927,99.6674199275602,
+85.4716322132819,99.6674199275602,
+85.01657350423582,99.81910616390888,
+84.40982855884106,99.97079240025758,
+83.65139737709761,100.12247863660627,
+83.04465243170284,100.12247863660627,
+82.1345350136107,100.42585110930365,
+81.22441759551856,100.72922358200103,
+79.85924146838036,101.0325960546984,
+79.2524965229856,101.1842822910471,
+78.79743781393952,101.48765476374447,
+78.03900663219608,101.79102723644186,
+77.28057545045263,102.39777218183661,
+76.52214426870918,102.701144654534,
+76.2187717960118,103.15620336358006,
+75.91539932331442,103.61126207262613,
+75.61202685061704,104.2180070180209,
+75.61202685061704,105.27981067246174,
+75.46034061426835,106.18992809055388,
+75.15696814157097,106.64498679959993,
+75.15696814157097,107.2517317449947,
+75.15696814157097,107.70679045404077,
+75.15696814157097,108.16184916308684,
+75.30865437791965,108.61690787213291,
+75.46034061426835,109.37533905387636,
+75.46034061426835,109.67871152657374,
+75.46034061426835,110.1337702356198,
+75.46034061426835,110.4371427083172,
+75.61202685061704,110.89220141736325,
+75.76371308696572,111.19557389006064,
+75.76371308696572,111.8023188354554,
+75.76371308696572,112.25737754450147,
+75.76371308696572,112.56075001719886,
+75.91539932331442,113.16749496259361,
+75.91539932331442,113.77423990798837,
+76.0670855596631,114.07761238068575,
+76.2187717960118,114.53267108973182,
+76.52214426870918,115.13941603512659,
+76.82551674140656,115.74616098052134,
+77.43226168680131,116.80796463496218,
+77.88732039584738,117.56639581670562,
+78.19069286854477,117.869768289403,
+78.64575157759083,118.17314076210039,
+78.79743781393952,118.47651323479776,
+79.1008102866369,118.77988570749514,
+79.2524965229856,118.77988570749514,
+79.55586899568297,119.08325818019253,
+80.01092770472904,119.23494441654121,
+80.16261394107774,119.23494441654121,
+80.61767265012381,119.3866306528899,
+81.07273135916988,119.23494441654121,
+81.52779006821595,119.23494441654121,
+82.1345350136107,119.23494441654121,
+82.58959372265677,119.23494441654121,
+83.04465243170284,119.3866306528899,
+83.65139737709761,119.3866306528899,
+84.10645608614368,119.53831688923859,
+84.56151479518975,119.53831688923859,
+85.3199459769332,119.53831688923859,
+85.92669092232796,119.53831688923859,
+86.83680834042009,119.69000312558728,
+87.29186704946616,119.69000312558728,
+87.89861199486093,119.53831688923859,
+88.5053569402557,119.3866306528899,
+88.96041564930177,119.23494441654121,
+89.56716059469652,118.93157194384384,
+90.32559177643996,118.62819947114646,
+90.78065048548603,118.32482699844907,
+91.08402295818343,117.869768289403,
+91.5390816672295,117.56639581670562,
+92.14582661262425,117.11133710765955,
+92.9042577943677,116.50459216226479,
+93.20763026706508,115.59447474417266,
+93.51100273976246,114.8360435624292,
+93.81437521245984,114.38098485338313,
+93.96606144880853,113.77423990798837,
+94.26943392150591,113.16749496259361,
+94.4211201578546,112.71243625354754,
+94.87617886690067,112.10569130815279,
+95.33123757594674,111.65063259910671,
+95.78629628499282,111.19557389006064,
+95.9379825213415,110.89220141736325,
+96.08966875769019,110.4371427083172,
+96.08966875769019,110.2854564719685,
+96.08966875769019,109.83039776292243,
+96.08966875769019,109.67871152657374,
+96.08966875769019,109.37533905387636,
+96.08966875769019,109.22365281752766,
+95.9379825213415,108.92028034483029,
+95.63461004864412,108.46522163578422,
+95.33123757594674,108.01016292673815,
+95.02786510324935,107.70679045404077,
+94.87617886690067,107.4034179813434,
+94.72449263055198,107.2517317449947,
+94.5728063942033,107.100045508646,
+94.4211201578546,106.64498679959993,
+94.11774768515721,106.34161432690256,
+94.11774768515721,106.18992809055388,
+94.11774768515721,105.88655561785649,
+93.51100273976246,105.12812443611304,
+93.35931650341377,104.97643819976435,
+93.20763026706508,104.67306572706697,
+93.05594403071639,104.2180070180209,
+92.9042577943677,103.91463454532352,
+92.75257155801901,103.61126207262613,
+92.75257155801901,103.30788959992876,
+92.75257155801901,103.15620336358006,
+92.60088532167032,102.701144654534,
+92.44919908532162,102.701144654534,
+92.44919908532162,102.39777218183661,
+92.29751284897294,102.24608594548793,
+92.14582661262425,102.09439970913924,
+92.14582661262425,101.94271347279054,
+91.99414037627557,101.94271347279054,
+91.69076790357818,101.79102723644186,
+91.5390816672295,101.79102723644186,
+91.3873954308808,101.63934100009317,
+91.08402295818343,101.48765476374447,
+90.78065048548603,101.48765476374447,
+90.47727801278866,101.33596852739579,
+90.17390554009128,101.0325960546984,
+89.8705330673939,100.72922358200103,
+89.71884683104521,100.57753734565233,
+89.56716059469652,100.42585110930365,
+89.41547435834784,100.27416487295496,
+89.41547435834784,100.12247863660627,
+89.11210188565045,100.12247863660627,
+88.5053569402557,99.97079240025758,
+88.05029823120962,99.81910616390888,
+87.89861199486093,99.6674199275602,
+87.44355328581486,99.51573369121151,
+87.14018081311748,99.36404745486281,
+87.00621475913482,99.36456127102397,
+],
+[
+328.49849399249945,66.21382300791096,
+328.49849399249945,66.1284995004981,
+328.6691410073252,66.04317599308523,
+329.0104350369767,65.78720547084663,
+329.2664055592153,65.53123494860803,
+329.60769958886675,65.18994091895657,
+329.77834660369246,64.84864688930512,
+329.8636701111053,64.67799987447938,
+329.9489936185182,64.42202935224077,
+330.1196406333439,64.16605883000219,
+330.2902876481697,63.995411815176446,
+330.716905185234,63.65411778552498,
+330.8875522000597,63.48347077069925,
+331.22884622971117,63.39814726328638,
+331.57014025936263,63.31282375587352,
+331.82611078160124,63.22750024846065,
+332.08208130383986,63.05685323363492,
+332.4233753334913,62.97152972622205,
+332.4233753334913,62.63023569657059,
+332.5086988409042,62.45958868174486,
+332.5086988409042,62.374265174331995,
+332.594022348317,62.20361815950626,
+332.594022348317,62.03297114468053,
+332.5086988409042,61.77700062244193,
+332.25272831866556,61.52103010020333,
+332.08208130383986,61.17973607055187,
+331.82611078160124,60.75311853348754,
+331.57014025936263,60.49714801124894,
+331.4848167519498,60.326500996423206,
+331.1435227222983,60.07053047418461,
+330.9728757074726,59.81455995194601,
+330.80222869264685,59.64391293712028,
+330.63158167782115,59.473265922294544,
+330.37561115558253,59.30261890746881,
+330.2902876481697,59.217295400055946,
+330.03431712593107,59.04664838523021,
+329.77834660369246,59.04664838523021,
+329.437052574041,59.04664838523021,
+329.0957585443895,59.04664838523021,
+328.8397880221509,59.13197189264308,
+328.75446451473806,59.217295400055946,
+328.49849399249945,59.473265922294544,
+328.2425234702609,59.72923644453314,
+327.9865529480223,59.899883459358875,
+327.8159059331965,59.98520696677174,
+327.55993541095796,60.155853981597474,
+327.3892883961322,60.24117748901034,
+326.87734735165503,60.41182450383607,
+326.3654063071778,60.49714801124894,
+326.1094357849392,60.582471518661805,
+325.85346526270064,60.66779502607467,
+325.597494740462,60.838442040900404,
+325.1708772033977,61.094412563139,
+324.82958317374624,61.265059577964735,
+324.57361265150763,61.52103010020333,
+324.4029656366819,61.691677115029066,
+324.317642129269,61.947647637267664,
+324.1469951144433,62.28894166691913,
+324.06167160703046,62.54491218915772,
+323.80570108479185,62.97152972622205,
+323.6350540699661,63.31282375587352,
+323.4644070551404,63.65411778552498,
+323.37908354772753,63.995411815176446,
+323.37908354772753,64.25138233741505,
+323.2937600403146,64.50735285965365,
+323.2937600403146,64.76332338189223,
+323.2937600403146,65.01929390413083,
+323.37908354772753,65.27526442636943,
+323.4644070551404,65.44591144119516,
+323.720377577379,65.70188196343376,
+323.8910245922047,65.95785248567236,
+324.06167160703046,66.04317599308523,
+324.23231862185617,66.21382300791096,
+324.4029656366819,66.29914651532383,
+324.4882891440948,66.46979353014956,
+324.74425966633333,66.55511703756243,
+324.9149066811591,66.64044054497529,
+325.00023018857195,66.64044054497529,
+325.25620071081056,66.72576405238816,
+325.42684772563626,66.81108755980102,
+325.76814175528773,66.81108755980102,
+325.9387887701135,66.81108755980102,
+326.28008279976495,66.81108755980102,
+326.53605332200357,66.81108755980102,
+326.7920238442421,66.81108755980102,
+327.04799436648074,66.81108755980102,
+327.3892883961322,66.72576405238816,
+327.97722069149575,66.58444699137016,
+328.51715851238276,66.20649051674927,
+],
+[
+272.448323103633,89.3301064934986,
+272.2966368678152,88.72336155022745,
+272.2966368678152,88.41998907859187,
+271.99326439617965,87.81324413532072,
+271.99326439617965,87.35818542786735,
+271.6898919245441,86.903126720414,
+271.3865194529085,86.44806801296063,
+271.2348332170907,86.14469554132505,
+270.9314607454551,85.84132306968948,
+270.47640203800177,85.68963683387169,
+270.1730295663662,85.5379505980539,
+269.8696570947306,85.5379505980539,
+269.41459838727724,85.68963683387169,
+268.80785344400607,85.68963683387169,
+268.3527947365527,85.84132306968948,
+267.7460497932816,85.99300930550726,
+267.29099108582824,86.14469554132505,
+266.53255990673927,86.29638177714284,
+265.77412872765035,86.44806801296063,
+265.1673837843792,86.59975424877841,
+264.7123250769258,86.59975424877841,
+264.25726636947246,86.7514404845962,
+263.6505214262013,86.7514404845962,
+263.0437764829301,86.903126720414,
+262.58871777547677,87.05481295623179,
+262.2853453038412,87.35818542786735,
+261.67860036057004,87.81324413532072,
+261.5269141247523,88.26830284277409,
+261.07185541729893,88.72336155022745,
+260.9201691814811,89.17842025768081,
+260.6167967098455,89.63347896513417,
+260.6167967098455,89.93685143676976,
+260.46511047402777,90.69528261585869,
+260.46511047402777,90.99865508749427,
+260.46511047402777,91.60540003076542,
+260.6167967098455,92.21214497403658,
+260.7684829456633,92.81888991730773,
+260.9201691814811,92.97057615312552,
+260.9201691814811,93.1222623889433,
+261.07185541729893,93.57732109639667,
+261.2235416531167,93.88069356803224,
+261.5269141247523,94.3357522754856,
+261.5269141247523,94.79081098293898,
+261.98197283220566,95.54924216202791,
+262.1336590680234,95.85261463366349,
+262.2853453038412,96.00430086948128,
+262.437031539659,96.30767334111685,
+262.58871777547677,96.45935957693465,
+262.8920902471124,96.76273204857021,
+263.34714895456574,97.0661045202058,
+263.6505214262013,97.21779075602359,
+263.9538938978369,97.36947699184137,
+264.40895260529027,97.67284946347695,
+265.0156975485614,97.67284946347695,
+265.319070020197,97.67284946347695,
+265.9258149634681,97.67284946347695,
+266.38087367092146,97.52116322765916,
+266.9876186141926,97.36947699184137,
+267.5943635574638,97.21779075602359,
+268.04942226491715,96.76273204857021,
+268.80785344400607,96.30767334111685,
+269.2629121514595,96.00430086948128,
+269.8696570947306,95.54924216202791,
+270.32471580218396,94.94249721875676,
+270.62808827381957,94.4874385113034,
+270.9314607454551,94.03237980385003,
+271.2348332170907,93.42563486057888,
+271.3865194529085,92.97057615312552,
+271.5382056887263,92.81888991730773,
+271.6898919245441,92.36383120985437,
+271.84157816036185,91.90877250240099,
+271.84157816036185,91.60540003076542,
+271.99326439617965,91.30202755912984,
+272.14495063199746,90.99865508749427,
+272.2966368678152,90.69528261585869,
+272.448323103633,90.54359638004091,
+272.6000093394508,90.39191014422312,
+272.75169557526857,90.24022390840533,
+272.75169557526857,90.08853767258755,
+272.75169557526857,89.93685143676976,
+272.75169557526857,89.78516520095197,
+272.4611364401278,89.33269878690449,
+],
+[
+168.77502654347484,27.89372145777885,
+168.31996783408746,27.666192103085166,
+167.63737977000642,27.666192103085166,
+167.18232106061907,27.666192103085166,
+166.38596831919116,27.666192103085166,
+165.47585090041645,27.666192103085166,
+164.67949815898857,27.552427425738323,
+163.65561606286698,27.438662748391483,
+162.8592633214391,27.438662748391483,
+162.06291058001122,27.438662748391483,
+161.26655783858334,27.438662748391483,
+160.3564404198086,27.438662748391483,
+159.5600876783807,27.438662748391483,
+158.4224409049123,27.438662748391483,
+157.51232348613757,27.438662748391483,
+156.488441390016,27.438662748391483,
+155.80585332593495,27.552427425738323,
+155.3507946165476,27.666192103085166,
+154.5544418751197,27.89372145777885,
+153.87185381103865,28.00748613512569,
+153.30303042430444,28.23501548981937,
+152.73420703757026,28.34878016716621,
+151.93785429614235,28.576309521859894,
+151.14150155471447,28.803838876553577,
+150.34514881328658,28.917603553900417,
+150.00385478124605,29.031368231247257,
+149.43503139451184,29.1451329085941,
+148.86620800777766,29.1451329085941,
+148.52491397573712,29.258897585940943,
+148.1836199436966,29.486426940634622,
+147.84232591165608,29.827720972675145,
+147.84232591165608,30.28277968206251,
+147.72856123430924,30.624073714103034,
+147.72856123430924,30.965367746143556,
+147.72856123430924,31.420426455530922,
+147.84232591165608,31.989249842265128,
+148.29738462104345,32.44430855165249,
+148.86620800777766,32.78560258369301,
+149.43503139451184,33.126896615733536,
+150.1176194585929,33.46819064777406,
+150.68644284532712,33.695720002467745,
+151.482795586755,34.03701403450827,
+152.27914832818288,34.49207274389563,
+153.07550106961077,34.94713145328299,
+154.09938316573235,35.17466080797668,
+154.7819712298134,35.40219016267036,
+155.6920886485881,35.5159548400172,
+156.60220606736283,35.5159548400172,
+157.51232348613757,35.629719517364045,
+158.08114687287178,35.629719517364045,
+158.53620558225913,35.629719517364045,
+159.21879364634017,35.5159548400172,
+159.78761703307438,35.5159548400172,
+160.3564404198086,35.5159548400172,
+160.69773445184913,35.5159548400172,
+161.83538122531752,35.5159548400172,
+162.06291058001122,35.5159548400172,
+162.74549864409227,35.629719517364045,
+163.08679267613277,35.74348419471088,
+163.65561606286698,35.74348419471088,
+164.11067477225436,35.74348419471088,
+164.7932628363354,35.74348419471088,
+165.24832154572277,35.629719517364045,
+165.81714493245698,35.17466080797668,
+166.38596831919116,34.833366775936156,
+166.84102702857854,34.60583742124247,
+167.40985041531275,34.26454338920195,
+167.86490912470012,33.923249357161424,
+168.31996783408746,33.80948467981458,
+168.77502654347484,33.695720002467745,
+169.2300852528622,33.5819553251209,
+169.68514396224955,33.46819064777406,
+170.14020267163693,33.46819064777406,
+170.70902605837114,33.24066129308038,
+171.1640847677585,33.24066129308038,
+171.50537879979902,33.24066129308038,
+172.07420218653323,33.24066129308038,
+172.5292608959206,33.24066129308038,
+172.8705549279611,33.24066129308038,
+173.32561363734848,33.35442597042722,
+173.78067234673586,33.46819064777406,
+174.2357310561232,33.5819553251209,
+174.57702508816374,33.5819553251209,
+175.0320837975511,33.80948467981458,
+175.37337782959162,33.923249357161424,
+175.48714250693845,33.923249357161424,
+178.52788971732784,34.853029794016635,
+179.1346346636327,35.15640226716907,
+180.04475208309003,35.61146097689773,
+180.80318326597111,35.914833450050175,
+181.25824197569978,36.36989215977883,
+181.56161444885223,36.82495086950749,
+182.0166731585809,37.28000957923615,
+182.62341810488576,37.88675452554102,
+182.9267905780382,38.190126998693465,
+183.38184928776687,38.64518570842212,
+183.98859423407174,39.10024441815078,
+184.5953391803766,39.403616891303216,
+185.05039789010527,39.70698936445566,
+185.50545659983393,40.010361837608095,
+185.9605153095626,40.31373431076054,
+186.41557401929126,40.465420547336755,
+186.87063272901992,40.465420547336755,
+187.4773776753248,40.465420547336755,
+188.23580885820587,40.31373431076054,
+188.69086756793453,40.16204807418432,
+189.1459262776632,40.16204807418432,
+189.44929875081564,40.31373431076054,
+189.60098498739185,40.31373431076054,
+189.9043574605443,40.61710678391297,
+190.35941617027297,40.920479257065416,
+190.51110240684918,41.22385173021785,
+190.1122237576344,41.42048203962952,
+190.41559623101438,41.5721682763195,
+191.0223411777743,42.02722698638945,
+191.47739988784426,42.330599459769424,
+191.78077236122422,42.63397193314939,
+192.23583107129417,43.08903064321934,
+192.84257601805413,43.69577558997928,
+193.44932096481406,44.15083430004923,
+193.904379674884,44.302520536739216,
+194.35943838495396,44.757579246809165,
+194.9661833317139,45.21263795687912,
+195.42124204178384,45.21263795687912,
+195.8763007518538,45.364324193569104,
+196.63473193530373,45.364324193569104,
+197.24147688206367,45.364324193569104,
+197.99990806551358,45.21263795687912,
+198.7583392489635,45.06095172018914,
+199.36508419572343,44.757579246809165,
+200.12351537917337,44.60589301011918,
+200.57857408924332,44.302520536739216,
+201.33700527269323,44.15083430004923,
+202.24712269283313,43.84746182666926,
+203.15724011297303,43.544089353289294,
+204.06735753311295,42.937344406529355,
+204.97747495325285,42.48228569645941,
+206.03927861008273,42.02722698638945,
+207.25276850360262,41.723854513009485,
+208.01119968705254,41.117109566249546,
+208.4662583971225,40.81373709286958,
+209.2246895805724,40.6620508561796,
+209.98312076402232,40.20699214610964,
+210.58986571078228,39.903619672729675,
+211.1966106575422,39.75193343603969,
+212.1067280776821,39.44856096265972,
+212.71347302444204,38.84181601589979,
+213.62359044458194,38.38675730582983,
+214.38202162803188,37.93169859575988,
+215.29213904817178,37.47663988568993,
+215.8988839949317,37.17326741230996,
+216.8090014150716,36.718208702240005,
+217.56743259852155,36.26314999217006,
+217.87080507190151,36.111463755480074,
+218.17417754528148,35.959777518790084,
+218.7809224920414,35.8080912821001,
+218.9326087287314,35.35303257203015,
+218.9326087287314,35.20134633534016,
+218.9326087287314,34.897973861960196,
+218.47755001866145,34.44291515189025,
+217.87080507190151,33.98785644182029,
+217.41574636183157,33.684483968440325,
+216.9606876517616,33.38111149506035,
+216.35394270500166,33.22942525837037,
+215.74719775824173,33.07773902168039,
+215.1404528114818,32.77436654830042,
+214.53370786472186,32.62268031161044,
+213.92696291796193,32.47099407492045,
+213.168531734512,32.16762160154048,
+211.65166936761216,31.864249128160516,
+210.28649323740228,31.71256289147053,
+209.07300334388242,31.40919041809056,
+208.16288592374252,31.105817944710594,
+207.25276850360262,30.802445471330625,
+206.64602355684266,30.65075923464064,
+205.58421990001278,30.499072997950655,
+204.82578871656287,30.347386761260672,
+203.763985059733,30.347386761260672,
+202.3988089295231,30.347386761260672,
+201.18531903600325,30.19570052457069,
+200.27520161586335,30.19570052457069,
+199.5167704324134,30.19570052457069,
+198.7583392489635,30.19570052457069,
+197.6965355921336,30.19570052457069,
+196.63473193530373,30.19570052457069,
+195.11786956840388,30.19570052457069,
+193.60100720150405,30.19570052457069,
+192.23583107129417,30.499072997950655,
+191.1740274144643,30.499072997950655,
+189.80885128425444,30.65075923464064,
+188.74704762742454,30.65075923464064,
+187.68524397059466,30.65075923464064,
+187.07849902383472,30.65075923464064,
+186.62344031376477,30.65075923464064,
+186.3200678403848,30.499072997950655,
+186.16838160369483,30.19570052457069,
+184.10657239184354,29.044008710013685,
+183.702075760468,29.044008710013685,
+183.0953308134047,28.841760394325913,
+182.89308249771693,28.639512078638145,
+181.6795926035903,28.639512078638145,
+180.87059934083922,28.639512078638145,
+180.26385439377592,28.437263762950373,
+180.06160607808815,28.437263762950373,
+179.45486113102484,28.235015447262604,
+178.84811618396154,28.235015447262604,
+178.24137123689823,28.032767131574836,
+178.03912292121046,28.032767131574836,
+177.0278813427716,28.032767131574836,
+176.4211363957083,28.032767131574836,
+175.81439144864498,28.032767131574836,
+175.20764650158168,28.032767131574836,
+175.0053981858939,28.032767131574836,
+174.80314987020614,28.032767131574836,
+174.3986532388306,28.032767131574836,
+174.19640492314284,28.032767131574836,
+173.99415660745507,27.830518815887068,
+173.38741166039173,27.830518815887068,
+172.9829150290162,27.830518815887068,
+172.57841839764066,27.830518815887068,
+171.7694251348896,27.628270500199296,
+171.36492850351405,27.628270500199296,
+171.16268018782628,27.628270500199296,
+170.55593524076298,27.628270500199296,
+170.3536869250752,27.628270500199296,
+170.15143860938744,27.628270500199296,
+168.79644339082867,27.87124250992983,
+],
+[
+213.3990146359816,99.37739851530672,
+212.92547525588353,99.37739851530672,
+212.45193587578547,99.37739851530672,
+211.9783964956874,99.37739851530672,
+211.50485711558935,99.6930914353721,
+210.7156248154259,99.85093789540478,
+210.08423897529516,100.16663081547016,
+209.45285313516442,100.48232373553553,
+208.97931375506636,101.11370957566628,
+208.66362083500098,101.58724895576434,
+208.3479279149356,102.53432771596046,
+208.19008145490292,103.1657135560912,
+208.19008145490292,103.63925293618927,
+208.19008145490292,104.27063877632001,
+208.19008145490292,105.05987107648345,
+208.3479279149356,105.84910337664688,
+208.82146729503367,106.63833567681031,
+209.13716021509904,107.42756797697376,
+209.45285313516442,107.74326089703914,
+209.7685460552298,108.2168002771372,
+209.92639251526248,108.37464673716988,
+210.08423897529516,108.69033965723526,
+210.7156248154259,108.84818611726794,
+210.8734712754586,109.16387903733332,
+211.18916419552397,109.321725497366,
+211.50485711558935,109.47957195739869,
+211.82055003565472,109.63741841743138,
+212.1362429557201,109.79526487746406,
+212.45193587578547,109.79526487746406,
+213.0833217159162,109.63741841743138,
+213.55686109601427,109.63741841743138,
+214.03040047611233,109.47957195739869,
+214.3460933961777,109.47957195739869,
+214.81963277627577,109.63741841743138,
+215.6088650764392,109.63741841743138,
+215.92455799650457,109.79526487746406,
+216.55594383663532,109.95311133749675,
+217.18732967676607,109.95311133749675,
+217.66086905686413,109.63741841743138,
+218.60794781706028,109.00603257730063,
+219.5550265772564,108.2168002771372,
+219.71287303728909,107.58541443700645,
+220.02856595735446,107.11187505690839,
+220.02856595735446,106.48048921677763,
+220.02856595735446,106.00694983667957,
+219.87071949732177,105.5334104565815,
+219.5550265772564,104.4284852363527,
+219.5550265772564,104.11279231628733,
+219.3971801172237,103.63925293618927,
+219.3971801172237,103.00786709605852,
+219.23933365719103,102.53432771596046,
+219.23933365719103,102.21863479589508,
+219.08148719715834,101.74509541579702,
+218.60794781706028,101.11370957566628,
+218.2922548969949,100.95586311563359,
+217.66086905686413,100.32447727550284,
+216.713790296668,100.00878435543747,
+216.39809737660264,99.85093789540478,
+216.08240445653726,99.6930914353721,
+215.7667115364719,99.6930914353721,
+215.29317215637383,99.53524497533941,
+214.97747923630845,99.53524497533941,
+214.5039398562104,99.53524497533941,
+214.3460933961777,99.37739851530672,
+213.4070890247281,99.37739851213195,
 ]
 ]
 ];

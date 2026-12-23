@@ -1,0 +1,32 @@
+{
+"Crew Dragon 13":{
+    "Type":"Crew Vehicle",
+    "OrbitLink":"https://celestrak.org/NORAD/elements/gp.php?CATNR=100882&FORMAT=JSON",
+    "Params":{
+        "Radius": 4,
+        "Color": "#ffffff",
+        "Mass": 10000
+    },
+    "Desc":"Crew Dragon 13 is a SpaceX vehicle\ncurrently docked at the ISS"
+},
+"PROGRESS-MS 34":{
+    "Type":"Cargo Vehicle",
+    "OrbitLink":"https://celestrak.org/NORAD/elements/gp.php?CATNR=68837&FORMAT=JSON",
+    "Params":{
+        "Radius": 4,
+        "Color": "#ffffff",
+        "Mass": 10000
+    },
+    "Desc":"PROGRESS-MS 34 is a Russian vehicle\ncurrently docked at the ISS"
+},
+"SHENZHOU-23 (SZ-23)":{
+    "Type":"Crew Vehicle",
+    "OrbitLink":"https://celestrak.org/NORAD/elements/gp.php?CATNR=69180&FORMAT=JSON",
+    "Params":{
+        "Radius": 4,
+        "Color": "#ffffff",
+        "Mass": 10000
+    },
+    "Desc":"SHENZHOU-23 is a vehicle\ncurrently docked at the CSS"
+}
+}

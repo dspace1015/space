@@ -1,0 +1,62 @@
+{
+"ISS":{
+    "Type":"Space Station",
+    "OrbitLink":"LiveOrbitFiles/ISS.tle",
+    "Params":{
+        "Radius": 45,
+        "Color": "#b0b0b0",
+        "Mass": 480000
+    },
+    "Desc":"The International Space Station (ISS)\nis the one place in space that humans have\noccupied since the year 2000. It is the\njoint effort of many different nations\ncoming together to do research in\nmicrogravity.\n\nThere are currently 7 people abord\nas of Nov 17 2026:\n\n- Jessica Watkings(USA)\n- Luke Delaney(USA)\n- Joshua Kutryk(Canada)\n- Sergey Teteryatnikov(Russia)\n(which are part of the Crew-13 Mission)\n\n- Pyotr Dubrov(Russia)\n- Anna Kikina(Russia)\n- Anil Menon(USA)\n(which are part of the Soyuz MS-29 Mission)\n\n\nTelemetry courtesy of the\nn2yo.com website"
+},
+"Tiangong":{
+    "Type":"Space Station",
+    "OrbitLink":"LiveOrbitFiles/Tianhe.tle",
+    "Params":{
+        "Radius": 45,
+        "Color": "#b0b0b0",
+        "Mass": 100000
+    },
+    "Desc":"Tiangong or the Chinese Space Station(CSS)\nis the Spacestation that is built and\noperated solely by China. First launched\nin 2021, it is much newer than the ISS and\nis intended to last longer.\n\nThere are currently 3 people abord\nas of Nov 17 2026:\n\n- Zhu Yangzhu\n- Zhang Zhiyuan\n- Lai Ka-ying\n(which are part of the Shenzhou 23 mission)\n\n\nTelemetry courtesy of the\nn2yo.com website"
+},
+"SATGUS":{
+    "Type":"Satellite",
+    "OrbitLink":"LiveOrbitFiles/SATGUS.tle",
+    "Params":{
+        "Radius": 0.2,
+        "Color": "#b0b0b0",
+        "Mass": 16
+    },
+    "Desc":"SATGUS is a satellite launched by SpaceX\nbackin January 2025 as a part of\nCrunchlabs™' efforts to inspire future\nengineers.\n\nIts purpose is to recieve images from\nthe Earth, display them on orbit, and\ntake a \"selfie\" with the Earth in\nthe background.\n\nAs of Oct 30 2026 its status is marked\nas Inactive on the n2yo website.\n\n\nTelemetry courtesy of the\nn2yo.com website"
+},
+"HST":{
+    "Type":"Satellite",
+    "OrbitLink":"LiveOrbitFiles/HST.tle",
+    "Params":{
+        "Radius": 5,
+        "Color": "#b0b0b0",
+        "Mass": 11110
+    },
+    "Desc":"Telescope\n\n\nTelemetry courtesy of the\nn2yo.com website"
+},
+"GOES 18":{
+    "Type":"Satellite",
+    "OrbitLink":"LiveOrbitFiles/GOES18.tle",
+    "Params":{
+        "Radius": 5,
+        "Color": "#b0b0b0",
+        "Mass": 11110
+    },
+    "Desc":"Goes 18, also known as Goes west, is\na weather satellite placed in geostationary\norbit, a special type of orbit that rotates\nat the same exact rate as the Earth\nspins. This allows it to constantly be\nlooking over the same spot, for Goes-18,\nits the Pacific Ocean.\n\n\nTelemetry courtesy of the\nn2yo.com website"
+},
+"GOES 19":{
+    "Type":"Satellite",
+    "OrbitLink":"LiveOrbitFiles/GOES19.tle",
+    "Params":{
+        "Radius": 5,
+        "Color": "#b0b0b0",
+        "Mass": 11110
+    },
+    "Desc":"Goes 19, also known as Goes east, is\na weather satellite placed in geostationary\norbit, a special type of orbit that rotates\nat the same exact rate as the Earth\nspins. This allows it to constantly be\nlooking over the same spot, for Goes-19,\nits the American Continents.\n\n\nTelemetry courtesy of the\nn2yo.com website"
+}
+}
