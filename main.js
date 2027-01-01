@@ -1466,7 +1466,7 @@ function RenderUI(){
         text.push([24,"Location info:"]);
         text.push([18,""]);
         text.push([18,""]);
-        text.push([18,"Distance to Sun: "+String(Math.round(10*orbitalParams[i].a/lr)/10)+"ly"]);
+        text.push([18,"Distance to Sun: "+String(Math.round(10*orbitalParams[i].a/lr)/10)+" lyr"]);
         text.push([18,""]);
         }
         text.push([18,""]);
